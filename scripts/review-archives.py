@@ -11,7 +11,7 @@ import subprocess
 import tarfile
 
 
-NOTICE = re.compile(r'^(?:licen[cs]e|notice|copyright|copying|attribution|third[_. -]party)(?:[. _-]|$)', re.I)
+NOTICE = re.compile(r'^(?:licen[cs]e|notice|copyright|copying|attribution|third[_. -]party)(?:[. _-]|$)', re.I | re.ASCII)
 MAXIMUM = 128 * 1024 * 1024
 SELECTORS = ('os', 'cpu', 'libc')
 
@@ -31,13 +31,35 @@ def parse(raw):
     return json.loads(raw.decode('utf-8-sig'), object_pairs_hook=unique)
 
 
+def valid_package_name(name):
+    return name.lower() not in ('node_modules', 'favicon.ico') and re.fullmatch(
+        r'(?:@[\w.-]+/[\w-]|[a-zA-Z0-9])[\w.-]*', name, re.ASCII)
+
+
+def package_name(path):
+    # A scoped name consumes two components even when its leaf is node_modules.
+    parts = path.split('/')
+    i = 0
+    while i < len(parts):
+        require(parts[i] == 'node_modules' and i + 1 < len(parts), path)
+        i += 1
+        end = i + (2 if parts[i].startswith('@') else 1)
+        name = '/'.join(parts[i:end])
+        require(valid_package_name(name), path)
+        i = end
+    return name
+
+
 def get(raw, args, name):
+    require(valid_package_name(name), name)
     digest = base64.b64decode(raw['integrity'].removeprefix('sha512-'), validate=True)
     require(len(digest) == 64 and raw['integrity'] == 'sha512-' + base64.b64encode(digest).decode('ascii'), name)
     key = digest.hex()
     filename = name.split('/')[-1] + '-' + raw['version'] + '.tgz'
     endpoint = '/' + name + '/-/' + filename
-    require(re.fullmatch(r'/[@a-zA-Z0-9_./+-]+', endpoint) and '..' not in endpoint, name)
+    # Names have already been checked component by component. A pair of
+    # dots inside a package name is legal and is not a directory component.
+    require(re.fullmatch(r'[a-zA-Z0-9_.+-]+', raw['version']) and '..' not in raw['version'], name)
     require(raw['resolved'] == 'https://registry.npmjs.org' + endpoint, name)
     cached = args.cache / '_cacache/content-v2/sha512' / key[:2] / key[2:4] / key[4:]
     local = args.archives / (key + '.tgz')
@@ -69,15 +91,22 @@ def resolution_fields(manifest):
     result = {}
     for key in ('dependencies', 'optionalDependencies', 'peerDependencies'):
         entries = manifest.get(key, {})
-        require(isinstance(entries, dict) and all(isinstance(v, str) and v for v in entries.values()), key)
+        require(isinstance(entries, dict) and all(valid_package_name(name) and isinstance(v, str) and v
+                                                  for name, v in entries.items()), key)
         if entries:
             result[key] = dict(sorted(entries.items()))
+    # Validate both original maps before applying npm's optional overrides.
+    if 'dependencies' in result:
+        for name in result.get('optionalDependencies', {}):
+            result['dependencies'].pop(name, None)
+        if not result['dependencies']:
+            del result['dependencies']
     meta = manifest.get('peerDependenciesMeta', {})
-    require(isinstance(meta, dict) and all(isinstance(row, dict) and
-            isinstance(row.get('optional', False), bool) for row in meta.values()), 'peerDependenciesMeta')
+    require(isinstance(meta, dict) and all(valid_package_name(name) and isinstance(row, dict) and
+            isinstance(row.get('optional', False), bool) for name, row in meta.items()), 'peerDependenciesMeta')
     if meta:
         result['peerDependenciesMeta'] = dict(sorted(meta.items()))
-    for key in ('os', 'cpu', 'libc'):
+    for key in SELECTORS:
         if key in manifest:
             values = manifest[key]
             require(isinstance(values, list) and values and all(isinstance(v, str) and v for v in values), key)
@@ -100,13 +129,15 @@ def inspect(name, pin, data):
             seen.add(path)
             if path == 'package.json':
                 manifest = parse(archive.extractfile(entry).read())
-            if NOTICE.match(parts[-1]):
+            # Only the package's own node_modules is separately inventoried.
+            if parts[0] != 'node_modules' and NOTICE.match(parts[-1]):
                 require(0 < entry.size <= 5_000_000, name)
                 value = archive.extractfile(entry).read()
                 notes.append({'name': path, 'sha256': hashlib.sha256(value).hexdigest()})
     require(manifest and manifest['name'] == name and manifest['version'] == pin['version'], name)
     require(manifest['license'] == pin['license'], name)
-    return sorted(notes, key=lambda row: row['name']), resolution_fields(manifest)
+    # JavaScript's default sort compares UTF-16 code units.
+    return sorted(notes, key=lambda row: row['name'].encode('utf-16-be')), resolution_fields(manifest)
 
 
 def check_dependencies(packages, installed):
@@ -124,7 +155,7 @@ def check_dependencies(packages, installed):
             parent = parent.rpartition('/node_modules/')[0]
 
     require(root not in installed, 'consumer includes project')
-    for name, version in project['dependencies'].items():
+    for name, version in resolution_fields(project).get('dependencies', {}).items():
         child = resolve(root, name)
         pin = packages['node_modules/' + name]
         require(child and child['version'] == version and child['integrity'] == pin['integrity'],
@@ -137,13 +168,18 @@ def check_dependencies(packages, installed):
                 continue
             child = resolve(path, name)
             require(child, 'consumer dependency: ' + name)
-            if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?', spec):
+            if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?', spec):
                 require(child['version'] == spec, 'consumer exact dependency: ' + name)
 
 
 def review_consumer(path, lock, source_notices, args):
     packages = lock['packages']
-    report = parse(path.read_bytes())
+    # Preserve raw integer spelling and reject contradictory fields before
+    # reading any changed archives. CI uses the same installation checks.
+    reader = Path(__file__).resolve().parents[1] / '.github/ci/consumer-report.mjs'
+    filename = f"{lock['name']}-{lock.get('version', '')}.tgz"
+    receipt = subprocess.run(['node', str(reader), filename], input=path.read_bytes(), stdout=subprocess.PIPE, check=True)
+    report = parse(receipt.stdout)
     deps = report['consumerDependencies']
     require(report['status'] == 'PASS', 'unverified consumer')
     excluded = deps['sourceOnly']
@@ -155,10 +191,7 @@ def review_consumer(path, lock, source_notices, args):
     effective = {p: v for p, v in packages.items() if p and p not in excluded}
     for row in changes:
         key = row['path']
-        name = key.split('node_modules/')[-1]
-        components = key.removeprefix('node_modules/').split('/node_modules/')
-        require(key.startswith('node_modules/') and all(re.fullmatch(
-            r'(?:@[\w-][\w.-]*/)?[\w-][\w.-]*', token, re.ASCII) for token in components), key)
+        name = package_name(key)
         require(set(row) == {'path', 'sourceVersion', 'version', 'license', 'integrity'}, key)
         require(row['sourceVersion'] == packages.get(key, {}).get('version'), key)
         require(any(packages.get(key, {}).get(k) != row[k] for k in ('version', 'license', 'integrity')), key)
@@ -173,18 +206,12 @@ def review_consumer(path, lock, source_notices, args):
     platform = observed['platform']
     require(platform in ('linux-x64', 'linux-arm64', 'win32-x64'), 'consumer platform')
     require(args is None or platform == args.platform, 'consumer target platform')
-    system, cpu = platform.split('-')
-    def matches(values, target):
-        if values is None:
-            return True
-        if not target or '!' + target in values:
-            return False
-        return values == ['any'] or target in values or all(v.startswith('!') for v in values)
-
-    def incompatible(pin):
-        return not (matches(pin.get('os'), system) and matches(pin.get('cpu'), cpu) and
-                    matches(pin.get('libc'), 'glibc' if system == 'linux' else None))
-    require(omitted == sorted(p for p, pin in effective.items() if incompatible(pin)), 'consumer omissions')
+    # The lock includes hoisted dependencies of omitted optional branches.
+    # Resolve those edges with the same code used by installation and CI.
+    payload = json.dumps(dict(lock=lock, deps=deps, manifests=manifests, platform=platform)).encode()
+    resolver = ['node', str(Path(__file__).with_name('consumer-resolution.mjs'))]
+    expected = subprocess.run([*resolver, '--omissions'], input=payload, stdout=subprocess.PIPE, check=True)
+    require(omitted == parse(expected.stdout), 'consumer omissions')
     installed = {p: pin for p, pin in effective.items() if p not in omitted}
     check_dependencies(packages, installed)
     notices = {p: results[p] if p in results else source_notices[p] for p in installed}
@@ -197,9 +224,7 @@ def review_consumer(path, lock, source_notices, args):
     require(deps['locked'] == len(inventory) and deps['installed'] == len(inventory) - len(omitted), 'consumer totals')
     # Validate the observed installation before comparing or writing a catalogue.
     # Omitted paths and the platform do not appear in the portable output.
-    payload = dict(lock=lock, deps=deps, manifests=manifests, platform=platform)
-    result = subprocess.run(['node', str(Path(__file__).with_name('consumer-resolution.mjs'))],
-                            input=json.dumps(payload).encode(), stdout=subprocess.PIPE, check=True)
+    result = subprocess.run(resolver, input=payload, stdout=subprocess.PIPE, check=True)
     require(result.stdout == b'OK', 'consumer resolution was not verified')
     return dict(packages=results, differences=changes, sourceOnly=excluded, manifests=manifests)
 
@@ -224,7 +249,11 @@ def main():
     for path, pin in sorted(packages.items()):
         if not path:
             continue
-        name = path.split('node_modules/')[-1]
+        name = package_name(path)
+        parent = path.rpartition('/node_modules/')[0]
+        require(not parent or parent in packages, 'missing locked parent: ' + path)
+        require(pin.get('name', name) == name and isinstance(pin.get('optional', False), bool),
+                'source lock metadata: ' + path)
         results[path], manifest = inspect(name, pin, get(pin, args, name))
         require(manifest == resolution_fields(pin), 'source manifest mismatch: ' + path)
     record = {'lock_sha256': hashlib.sha256(lock).hexdigest(), 'packages': results}

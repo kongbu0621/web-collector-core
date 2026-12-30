@@ -2,41 +2,82 @@
 // Archive manifests are data. No installed package is loaded by this module.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkManifest, checkRequiredChildren, consumerReport, dependencyPath, json, parentPackage } from './dependency-inventory.mjs';
+import { appliesTo, checkDeclarations, checkManifest, checkRequiredChildren, consumerReport,
+  dependencyEdges, dependencyPath, json, ordinaryDependencies, packageName, parentPackage } from './dependency-inventory.mjs';
 
+export { appliesTo };
 export const consumerPlatforms = Object.freeze(['linux-x64', 'linux-arm64', 'win32-x64']);
 
 export function resolutionContext(lock, { differences, manifests }) {
   assert.deepEqual(Object.keys(manifests).sort(), differences.map(d => d.path).sort());
   const known = new Map();
   for (const [path, pin] of Object.entries(lock.packages)) {
-    if (path) known.set(pin.integrity, { ...pin, name: path.split('node_modules/').at(-1) });
+    if (path) known.set(pin.integrity, { ...pin, name: packageName(path) });
   }
   for (const pin of differences) {
     const { dependencies, optionalDependencies, peerDependencies, peerDependenciesMeta, os, cpu, libc } = manifests[pin.path];
     if (!known.has(pin.integrity)) known.set(pin.integrity, {
       ...pin, dependencies, optionalDependencies, peerDependencies, peerDependenciesMeta,
-      os, cpu, libc, name: pin.path.split('node_modules/').at(-1),
+      os, cpu, libc, name: packageName(pin.path),
     });
   }
   return { lock, known, identities: new Map() };
 }
 
-// Match npm's platform lists. An explicit exclusion takes precedence, and
-// a list containing only exclusions allows every other value.
-function matchesPlatform(values, target) {
-  if (values === undefined) return true;
-  assert.ok(Array.isArray(values) && values.length && values.every(v => typeof v === 'string' && v),
-    'Invalid platform selector');
-  if (!target || values.includes('!' + target)) return false;
-  return (values.length === 1 && values[0] === 'any') || values.includes(target) ||
-    values.every(v => v.startsWith('!'));
-}
+// An incompatible child removes its required importers up to the first
+// optional edge. Their private and hoisted dependencies may disappear too.
+export function platformOmissions(pins, platform, known, project) {
+  const root = project ? 'node_modules/' + project.name : '';
+  const paths = [...pins.keys()].filter(Boolean).sort();
+  const excluded = new Set();
+  const manifests = new Map();
+  for (const path of paths) {
+    const pin = pins.get(path);
+    const manifest = known ? known.get(pin.integrity) : pin;
+    manifests.set(path, manifest);
+    if (manifest && !appliesTo(manifest, platform)) excluded.add(path);
+  }
+  if (!excluded.size) return excluded;
+  manifests.set(root, project ? project.packages[''] : pins.get(''));
 
-export function appliesTo(pin, platform) {
-  const [os, cpu] = platform.split('-');
-  return matchesPlatform(pin.os, os) && matchesPlatform(pin.cpu, cpu) &&
-    matchesPlatform(pin.libc, os === 'linux' ? 'glibc' : undefined);
+  const imports = new Map(), requiredBy = new Map();
+  function link(graph, from, to) {
+    if (!graph.has(from)) graph.set(from, new Set());
+    graph.get(from).add(to);
+  }
+  for (const [path, pin] of manifests) {
+    // A nested installation also requires its physical parent. The project
+    // itself is never pruned. Its required imports are checked separately.
+    if (path !== root) link(requiredBy, parentPackage(path), path);
+    for (const { name, optional } of dependencyEdges(pin)) {
+      const child = dependencyPath(pins, path, name);
+      if (!child) continue;
+      link(imports, path, child);
+      if (!optional && path !== root) link(requiredBy, child, path);
+    }
+    if (!path) for (const name of Object.keys(pin?.devDependencies ?? {})) {
+      const child = dependencyPath(pins, path, name);
+      if (child) link(imports, path, child);
+    }
+  }
+
+  function expand(graph, reachable, skip) {
+    for (const path of reachable) {
+      for (const next of graph.get(path) ?? []) if (!skip?.has(next)) reachable.add(next);
+    }
+    return reachable;
+  }
+  expand(requiredBy, excluded);
+  // Keep every shared copy (including cycles) reachable from a surviving
+  // importer. An unrelated lock entry is never grounds for an omission.
+  const branch = expand(imports, new Set(excluded));
+  const retained = new Set([...manifests.keys()].filter(path => !branch.has(path)));
+  expand(imports, retained, excluded);
+  const omitted = new Set();
+  for (const path of paths) {
+    if ((branch.has(path) && !retained.has(path)) || omitted.has(parentPackage(path))) omitted.add(path);
+  }
+  return omitted;
 }
 
 // Resolve the installed copy, including a scoped package nested under the
@@ -57,11 +98,14 @@ function checkPlatformChildren(installed, path, pin, lock, platform) {
   }
 }
 
-function checkConsumerTree(inventory, { lock, known, identities, live }, platform) {
+function checkConsumerTree(inventory, { lock, known, identities, live }, platform, omitted) {
   const root = 'node_modules/' + lock.name;
   const locked = new Set(inventory.map(row => row.path));
   const installed = new Map(inventory.filter(row => row.installed).map(row => [row.path, row]));
-  const direct = Object.entries(lock.packages[''].dependencies);
+  const project = lock.packages[''];
+  checkDeclarations(root, project);
+  if (platform) assert.ok(appliesTo(project, platform), 'Incompatible project platform');
+  const direct = ordinaryDependencies(project);
   for (const [name, version] of direct) {
     const actual = resolveInstalled(installed, root, name);
     const pin = lock.packages['node_modules/' + name];
@@ -74,33 +118,35 @@ function checkConsumerTree(inventory, { lock, known, identities, live }, platfor
   // dependency graph of newly resolved transitive versions.
   for (const { path, version, license, integrity, installed: present } of inventory) {
     assert.notEqual(path, root, 'Consumer inventory includes the project itself');
-    assert.match(path, /^node_modules\//);
-    const names = path.slice('node_modules/'.length).split('/node_modules/');
-    for (const name of names) assert.match(name, /^(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*$/, path);
+    const name = packageName(path);
     assert.ok([version, license].every(s => typeof s === 'string' && s.trim()), path);
     assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/, path);
     assert.equal('sha512-' + Buffer.from(integrity.slice(7), 'base64').toString('base64'), integrity, path);
     const pin = known.get(integrity);
-    if (pin) assert.ok(pin.name === names.at(-1) && pin.version === version && pin.license === license,
+    if (pin) assert.ok(pin.name === name && pin.version === version && pin.license === license,
       'Inconsistent metadata for locked tarball: ' + path);
     if (!pin) {
       // Unknown bytes still have a single package identity across all jobs.
-      const identity = { name: names.at(-1), version, license };
+      const identity = { name, version, license };
       if (identities.has(integrity)) assert.deepEqual(identity, identities.get(integrity), 'Conflicting archive identity');
       else identities.set(integrity, identity);
     }
-    if (platform && pin) assert.equal(present, appliesTo(pin, platform), 'Different optional platform packages: ' + path);
     // An omitted subtree still has to be connected in the lock. A visible
     // child additionally needs a visible parent, except for the project.
     const parent = parentPackage(path);
     assert.ok(!parent || parent === root || (present ? installed : locked).has(parent),
       'Missing consumer parent: ' + parent);
+    if (platform && pin) {
+      const parentInstalled = !parent || parent === root || installed.has(parent);
+      assert.equal(present, !omitted.has(path) && parentInstalled, 'Different optional platform packages: ' + path);
+    }
   }
-  for (const [path, row] of installed) {
-    const pin = known.get(row.integrity);
+  function checkImports(path, pin) {
     if (platform) checkPlatformChildren(installed, path, pin, lock, platform);
     checkRequiredChildren(path, pin, name => resolveInstalled(installed, path, name), { reviewed: !live });
   }
+  checkImports(root, project);
+  for (const [path, row] of installed) checkImports(path, known.get(row.integrity));
   return direct.length;
 }
 
@@ -126,15 +172,16 @@ export function verifyResolution(deps, platform, context) {
   const { lock } = context;
   const inventory = consumerInventory(deps, lock);
   assert.deepEqual(deps, consumerReport(inventory, lock));
-  return checkConsumerTree(inventory, context, platform);
+  const omitted = platform && platformOmissions(consumerPins(deps, lock), platform, context.known, lock);
+  return checkConsumerTree(inventory, context, platform, omitted);
 }
 
 // The installer has the actual lock, including the dependencies of new
 // tarballs. Only a reviewed catalogue can approve those bytes for release.
-export function installedConsumerReport(inventory, source, packages, platform) {
+export function installedConsumerReport(inventory, source, packages, platform,
+  catalog = json(new URL('../docs/evidence/v01-consumer-notices.json', import.meta.url))) {
   assert.ok(consumerPlatforms.includes(platform), 'Unsupported consumer platform');
   const deps = consumerReport(inventory, source);
-  const catalog = json(new URL('../docs/evidence/v01-consumer-notices.json', import.meta.url));
   const context = resolutionContext(source, catalog);
   // A consumer lock and its on-disk manifest can agree with one another
   // while contradicting the reviewed archive, even after npm relocates it.
@@ -143,7 +190,10 @@ export function installedConsumerReport(inventory, source, packages, platform) {
     assert.equal(pin?.integrity, integrity, path);
     const reference = context.known.get(integrity);
     if (reference) checkManifest(path, pin, reference);
-    else context.known.set(integrity, { ...pin, name: path.split('node_modules/').at(-1) });
+    else {
+      checkDeclarations(path, pin);
+      context.known.set(integrity, { ...pin, name: packageName(path) });
+    }
   }
   verifyResolution(deps, platform, { ...context, live: true });
   return deps;
@@ -155,6 +205,11 @@ if (import.meta.main) {
   const { lock, deps, manifests, platform } = JSON.parse(readFileSync(0, 'utf8'));
   assert.ok(consumerPlatforms.includes(platform));
   const context = resolutionContext(lock, { differences: deps.differences, manifests });
-  verifyResolution(deps, platform, context);
-  process.stdout.write('OK');
+  if (process.argv[2] === '--omissions') {
+    const omitted = platformOmissions(consumerPins(deps, lock), platform, context.known, lock);
+    process.stdout.write(JSON.stringify([...omitted]));
+  } else {
+    verifyResolution(deps, platform, context);
+    process.stdout.write('OK');
+  }
 }

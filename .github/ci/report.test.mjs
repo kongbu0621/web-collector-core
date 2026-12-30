@@ -123,7 +123,8 @@ test('browser evidence requires both pinned launches and the current test run', 
     build: sha('dist'), lock: sha('lock'), testsSha256: sha('tests'), files: Object.keys(policy.browserFiles) };
   const check = (files, change = () => {}) => {
     const { tap, cases } = browserRecords(files);
-    const report = structuredClone({ inputs: expected, attempt: '1', probes, hashes: { tap: sha(tap), cases: sha(cases) } });
+    const report = structuredClone({ inputs: expected, attempt: '1', probes, hashes: { tap: sha(tap), cases: sha(cases) },
+      consumer: {} });
     change(report);
     return checkBrowsers(report, expected, '2', cases, tap);
   };
@@ -131,6 +132,7 @@ test('browser evidence requires both pinned launches and the current test run', 
   assert.equal(expected.files.length, 16);
   assert.equal(Object.values(baseline).flat().length, policy.browserTests);
   assert.equal(check(baseline).pass, 109);
+  assert.throws(() => check(baseline, r => r.failure = true), /browser report fields/);
   const evidence = 'tests/browser/evidence.test.mjs';
   for (const mode of ['browser', 'stealth']) {
     assert.ok(baseline[evidence].includes(mode + ' rejects invalid session capture and reopens the last good snapshot'));
@@ -176,11 +178,14 @@ test('browser package checks require the same tarball and both HTTPS policies', 
   const probes = { chromium: { version: 'locked' }, camoufox: { version: 'locked' } };
   const report = { package: pkg.filename, sha256: sha(bytes), status: 'PASS', browserProbes: probes,
     files: files.length, buildFiles: built.length, assets: assets.length,
-    checks: [...policy.consumer, ...policy.browserConsumer], inspectedRuns: 22, consumerDependencies: installation('linux-x64') };
+    checks: [...policy.consumer, ...policy.browserConsumer], inspectedRuns: 22,
+    consumerDependencies: installation('linux-x64'), consumerNotices: {} };
   const check = r => checkBrowserConsumer(r, bytes, { probes, pkg, built });
   for (const inspectedRuns of [undefined, 0, 1, 18, 21, 23, '22', true])
     assert.throws(() => check({ ...report, inspectedRuns }), /Reinstalled/);
   assert.equal(check(report).checks, 52);
+  for (const change of [{ failure: true }, { review: { status: 'FAIL' } }])
+    assert.throws(() => check({ ...report, ...change }), /consumer report fields/);
   const arm = { ...report, consumerDependencies: installation('linux-arm64') };
   assert.throws(() => check(arm), /optional platform packages/);
   assert.equal(checkBrowserConsumer(arm, bytes, { probes, pkg, built, platform: 'linux-arm64' }).review.status, 'PASS');
@@ -232,13 +237,14 @@ test('browser evidence independently verifies the packed build when ordinary ins
     checks: [...policy.consumer, ...policy.browserConsumer], inspectedRuns: 22,
     consumerDependencies, consumerNotices: { platform: 'linux-x64', packages } };
   const { browsers } = verify(dir, inputs.head, inputs.run, '2');
-  const check = () => {
-    const data = JSON.stringify({ inputs, attempt: '1', probes, hashes: { tap: sha(tap), cases: sha(cases) }, consumer });
+  const check = (transform = text => text) => {
+    const data = transform(JSON.stringify({ inputs, attempt: '1', probes, hashes: { tap: sha(tap), cases: sha(cases) }, consumer }));
     put('browsers/browsers.json', data);
     return browsers({ sha256: sha(data) });
   };
   put('pack.json', JSON.stringify(pack));
   assert.equal(check().consumer.sha256, sha(tar));
+  assert.throws(() => check(text => text.replace('"inspectedRuns":22', '"inspectedRuns":22.0')), /integer/);
   for (const [change, reason] of [
     [p => p.name = 'other', /checkout and build/], [p => p.files[0].mode++, /checkout and build/],
     [p => p.size++, /size mismatch/], [p => p.integrity += 'x', /integrity mismatch/],
@@ -891,6 +897,33 @@ test('an incomplete CI test log cannot pass the reporting gate', t => {
     assert.throws(() => rules(changed));
   }
 });
+test('G12 preserves the original read-only counters and the single schema status line', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-tokens-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { readonly, schemas } = verify(dir);
+  const run = (check, file, text) => {
+    writeFileSync(join(dir, file), text);
+    return check({ sha256: sha(text) });
+  };
+  const original = JSON.stringify({
+    test: 'A21', access: 'EACCES', mode: '0500', writable: false, status: 'STORAGE_ERROR',
+    events: 0, network: 0, existing_file_unchanged: true, journal_unchanged: true,
+    initialized: { writable: false, denied: ['collect', 'resume', 'export'] },
+    sync_denied: { mode: '0300', parents: ['root', 'runs'], access: 'EACCES' },
+    restored: { status: 'success', network: 1 },
+  });
+  run(readonly, 'readonly.json', original);
+  for (const [field, token] of [['"network":0', '0e0'], ['"network":1', '1.0'], ['"events":0', '-0']]) {
+    assert.throws(() => run(readonly, 'readonly.json', original.replace(field, field.slice(0, -1) + token)), /integer/);
+  }
+  const line = 'Schemas verified: ' + policy.schemas;
+  const hashes = Object.fromEntries(readdirSync('schemas').map(f => ['schemas/' + f, sha(readFileSync('schemas/' + f))]));
+  writeEvidence(dir, 'baseline.json', { sha256: hashes });
+  for (const end of ['', '\n', '\r\n']) assert.equal(run(schemas, 'schemas.txt', line + end).schemas, policy.schemas);
+  for (const text of ['\uFEFF' + line, ' ' + line, line + '\n\n', line + '\u00a0', line + '\r'])
+    assert.throws(() => run(schemas, 'schemas.txt', text));
+});
+
 test('recorded reports remain consistent while their supporting evidence is checked', t => {
   const dir = mkdtempSync(join(tmpdir(), 'report-group-'));
   const { schemas } = verify(dir);
@@ -1075,10 +1108,13 @@ test('archive must match bytes and cross-language checks from fresh consumer', (
   const bytes = Buffer.from('verified build');
   const checks = [...policy.consumer];
   const report = { status: 'PASS', package: 'verified.tgz', checks, inspectedRuns: 18,
+    files: 1, assets: 1, buildFiles: 1, consumerDependencies: {}, consumerNotices: {},
     sha256: createHash('sha256').update(bytes).digest('hex') };
   for (const inspectedRuns of [undefined, 0, 1, 17, 19, 22, '18', true])
     assert.throws(() => checkConsumer({ ...report, inspectedRuns }, report.package, bytes), /Reinstalled/);
   assert.equal(checkConsumer(report, report.package, bytes).checks, 47);
+  for (const change of [{ failure: true }, { review: { status: 'FAIL' } }])
+    assert.throws(() => checkConsumer({ ...report, ...change }, report.package, bytes), /consumer report fields/);
   assert.throws(() => checkConsumer({ ...report, checks: [...checks, 'extra'] }, report.package, bytes),
     /Unexpected consumer/);
   for (const name of checks)

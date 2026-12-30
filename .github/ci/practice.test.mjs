@@ -10,7 +10,7 @@ import { load } from 'cheerio';
 import { fixture, source } from '../../tests/fixture.mjs';
 import { collect, hash } from '../../dist/index.js';
 import { checkRules, checkExercises, permission, policyEntry, unrenderedAuthors, verifyResponse } from '../../scripts/practice-permission.mjs';
-import { compareJournal, checkRateLimit, evaluateSamples, inspectSample, stop } from '../../scripts/practice-evidence.mjs';
+import { compareJournal, checkRateLimit, evaluateSamples, inspectSample, replaySample, stop } from '../../scripts/practice-evidence.mjs';
 import { PracticeFiles } from '../../scripts/practice-files.mjs';
 import { configuration, content as orderedContent, legacyConfiguration, legacyContent as content,
   modes, plan, targets } from '../../scripts/practice-source.mjs';
@@ -325,20 +325,31 @@ test('A07 rejects unrelated pacing entries and delays without a corresponding or
 
 // Project a loopback job onto exact millisecond boundaries. Keep the task
 // and events in sync so only the evidence for the request count can fail.
-async function browserPacing(t) {
+async function browserPacing(t, { httpsSeed = false } = {}) {
   const { file, config, events, records, check } = await savedJob(t, '/ok', 'success');
-  const origin = new URL(config.request.seed_urls[0]).origin;
+  const [, first, attempt, record, page, end] = events;
+  const url = httpsSeed ? config.request.seed_urls[0].replace(/^http:/, 'https:') : config.request.seed_urls[0];
+  if (httpsSeed) {
+    config.request.seed_urls[0] = url;
+    const id = hash([config.source.source_id, 'GET', url]);
+    for (const e of [first, attempt, page]) e.data.request_id = id;
+    page.data.url = page.data.final_url = url;
+    for (const row of [record.data, records[0]]) {
+      row.url = url;
+      row.record_key = hash([config.source.source_id, 'url-position', url, 0]);
+    }
+  }
+  const origin = new URL(url).origin;
   const other = origin.replace(/^http:/, 'https:').replace(/:\d+$/, ':1');
   const start = Date.parse(events[1].timestamp);
   config.source.mode = 'browser';
   Object.assign(config.source.limits, { min_interval_ms: 3000, max_browser_requests: 6 });
-  const [, first, attempt, record, page, end] = events;
   for (const e of [first, attempt, page]) e.data.backend = 'chromium';
-  attempt.timestamp = new Date(start + 20000).toISOString();
   return ({ count = 5, mark = 12000, duration = 12000, elapsed = 12000, delay = 0, second, secondDelay = 0,
-    third, thirdDelay = 0, thirdHttp = false, fourth, limit = 6,
-    collected = Math.max(mark, second ?? 0, third ?? 0, fourth ?? 0) } = {}) => {
+    third, thirdDelay = 0, thirdHttp = false, fourth, more = [], moreDelays = [], limit = 6,
+    collected = Math.max(mark, second ?? 0, third ?? 0, fourth ?? 0, ...more) } = {}) => {
     config.source.limits.max_browser_requests = limit;
+    attempt.timestamp = new Date(start + Math.max(20000, duration)).toISOString();
     record.data.collected_at = records[0].collected_at = new Date(start + collected).toISOString();
     attempt.data.duration_ms = duration;
     end.data.elapsed_ms = elapsed;
@@ -355,13 +366,19 @@ async function browserPacing(t) {
       if (delay) put('crawl_delay:' + origin, delay);
       if (second !== undefined) put('pace:' + other, start + second);
       if (secondDelay) put('crawl_delay:' + other, secondDelay);
-      const extra = (thirdHttp ? origin : other).replace(/:\d+$/, ':2');
+      const extra = (thirdHttp ? origin.replace(/^https:/, 'http:') : other).replace(/:\d+$/, ':2');
       if (third !== undefined) put('pace:' + extra, start + third);
       if (thirdDelay) put('crawl_delay:' + extra, thirdDelay);
       if (fourth !== undefined) put('pace:' + other.replace(/:\d+$/, ':3'), start + fourth);
-      db.prepare('UPDATE jobs SET backend=?,last_attempt=?,result=?').run('chromium', JSON.stringify(attempt), JSON.stringify(page.data));
+      for (const [i, offset] of more.entries()) {
+        const url = other.replace(/:\d+$/, ':' + (4 + i));
+        put('pace:' + url, start + offset);
+        if (moreDelays[i]) put('crawl_delay:' + url, moreDelays[i]);
+      }
+      db.prepare('UPDATE jobs SET id=?,url=?,pagination_chain=?,backend=?,last_attempt=?,result=?').run(
+        first.data.request_id, url, JSON.stringify([first.data.request_id]), 'chromium', JSON.stringify(attempt), JSON.stringify(page.data));
       for (const e of events) db.prepare('UPDATE events SET json=? WHERE seq=?').run(JSON.stringify(e), e.seq);
-      db.prepare('UPDATE records SET json=?').run(JSON.stringify(records[0]));
+      db.prepare('UPDATE records SET record_key=?,json=?').run(records[0].record_key, JSON.stringify(records[0]));
     } finally { db.close(); }
     check();
   };
@@ -509,6 +526,185 @@ test('A07 moves a first HTTPS deadline back across fragmented waiting time', asy
   check({ ...split, third: 9000, fourth: 12000 });
 });
 
+test('A07 reserves the repeated seed admission before counting tied HTTPS targets', async t => {
+  const check = await browserPacing(t);
+  const tied = { count: 7, limit: 4, mark: 9000, second: 9000, third: 9000 };
+  // Navigating before 9 s requires a second seed request. Two first
+  // HTTPS waits cannot both end at 9 s on the two remaining admissions.
+  assert.throws(() => check(tied));
+  check({ ...tied, mark: 3000 });
+  check({ ...tied, limit: 5 });
+  check({ ...tied, third: 12000 });
+});
+
+test('A07 fits different HTTPS request counts into one shared first-wait schedule', async t => {
+  const check = await browserPacing(t);
+  const shared = { count: 8, limit: 45, mark: 3000, second: 6000, third: 12000 };
+  // Four secondary targets would require one on A and three on B.
+  // Both would need the entire 3–6 s interval for their first wait.
+  assert.throws(() => check(shared));
+  assert.throws(() => check({ ...shared, second: 12000, third: 6000 }));
+  check({ ...shared, count: 7 });
+  check({ ...shared, second: 9000 });
+  check({ ...shared, third: 15000, duration: 15000, elapsed: 15000 });
+});
+
+test('A07 cannot reuse an uninterrupted HTTPS window across two first waits', async t => {
+  const check = await browserPacing(t);
+  const split = { count: 7, limit: 45, mark: 3000, second: 5000, third: 11000, fourth: 11000 };
+  check(split);
+  assert.throws(() => check({ ...split, third: 10999, fourth: 10999 }));
+  assert.throws(() => check({ ...split, second: 5001 }));
+  check({ ...split, count: 6, second: 5001 });
+});
+
+test('A07 accounts for the HTTP proxy admission before its independent robots wait', async t => {
+  const check = await browserPacing(t);
+  const mixed = { mark: 3000, second: 12000, third: 5999, thirdHttp: true, limit: 4 };
+  // The HTTP target was already counted, even if its proxy is still waiting.
+  check({ ...mixed, count: 7 });
+  assert.throws(() => check({ ...mixed, count: 4 }));
+  check({ ...mixed, count: 5 });
+});
+
+test('A07 includes the first counted HTTP target even with no completed proxy interval', async t => {
+  const check = await browserPacing(t);
+  const proxy = { mark: 3000, third: 5999, thirdHttp: true, limit: 2 };
+  check({ ...proxy, count: 4 });
+  check({ ...proxy, third: 3000, count: 4 });
+  assert.throws(() => check({ ...proxy, third: 2999, count: 4 }));
+  assert.throws(() => check({ ...proxy, count: 3 }));
+  assert.throws(() => check({ ...proxy, limit: 3, count: 5 }));
+  // A later seed mark can only follow the proxy if the seed was counted twice.
+  const earlierProxy = { ...proxy, mark: 9000, limit: 3 };
+  assert.throws(() => check({ ...earlierProxy, count: 4 }));
+  check({ ...earlierProxy, count: 5 });
+  check({ ...earlierProxy, third: 9000, count: 4 });
+  const mixed = { ...proxy, second: 6000, limit: 3 };
+  check({ ...mixed, count: 6 });
+  assert.throws(() => check({ ...mixed, count: 7 }));
+  assert.throws(() => check({ ...mixed, second: 5999, count: 6 }));
+});
+
+test('A07 preserves full HTTPS schedules across groups and the 45 admission limit', async t => {
+  const check = await browserPacing(t);
+  const full = { mark: 3000, more: [6000, 9000, 12000, 15000, 18000], duration: 18000, elapsed: 18000 };
+  check({ ...full, count: 12, limit: 6 });
+  assert.throws(() => check({ ...full, count: 13, limit: 7 }));
+  assert.throws(() => check({ ...full, more: full.more.toReversed(), count: 13, limit: 7 }));
+  check({ ...full, count: 13, limit: 8 });
+  const pending = { mark: 3000, more: Array(44).fill(3000), limit: 45 };
+  check({ ...pending, count: 46 });
+  assert.throws(() => check({ ...pending, count: 47 }));
+});
+
+test('A07 never shares the same first wait between early and late HTTPS origins', async t => {
+  const check = await browserPacing(t);
+  const trial = { mark: 3000, limit: 45, count: 10 };
+  // Only one first wait can finish at 6 s. Serving the fifth origin
+  // twice by 9 s would also require its first wait to finish by 6 s.
+  for (const more of [[6000, 6000, 6000, 6000, 9000], [9000, 6000, 6000, 6000, 6000]]) {
+    assert.throws(() => check({ ...trial, more }));
+    check({ ...trial, more, count: 9 });
+  }
+  const at = last => check({ ...trial, more: [6000, 6000, 6000, 6000, last] });
+  at(12000);
+  assert.throws(() => at(11999));
+});
+
+test('A07 fits the shared HTTPS timeline and pending admissions at the same time', async t => {
+  const check = await browserPacing(t);
+  const trial = { mark: 3000, more: [6000, 6000, 7000, 12000, 13000], duration: 13000, elapsed: 13000 };
+  // A shorter schedule leaves more origins waiting on robots, so it
+  // spends an additional admission even at the same target count.
+  assert.throws(() => check({ ...trial, count: 11, limit: 7 }));
+  check({ ...trial, count: 11, limit: 8 });
+  check({ ...trial, count: 10, limit: 7 });
+});
+
+test('A07 keeps the same wait bound for many coincident HTTPS marks', async t => {
+  const check = await browserPacing(t);
+  for (const n of [9, 17, 33, 43, 44]) {
+    const trial = { mark: 3000, more: [...Array(n - 1).fill(6000), 9000], limit: 45 };
+    check({ ...trial, count: n + 4 });
+    assert.throws(() => check({ ...trial, count: n + 5 }));
+  }
+});
+
+test('A07 resolves crowded HTTPS schedules with unequal delays and fragmented windows', async t => {
+  const check = await browserPacing(t);
+  // Each pair gives the last mark and minimum delay in seconds. The first
+  // two schedules fit, but the third lacks enough uninterrupted intervals.
+  function run(limit, count, pairs) {
+    const more = pairs.map(([mark]) => mark * 1000);
+    const moreDelays = pairs.map(([, gap]) => gap * 1000);
+    const duration = Math.max(...more);
+    check({ limit, count, mark: 3000, more, moreDelays, duration, elapsed: duration });
+  }
+  run(35, 53, [
+    [6, 6], [12, 3], [21, 6], [30, 7], [33, 10], [36, 3], [39, 3], [42, 6], [54, 4], [54, 10],
+    [57, 3], [60, 5], [63, 3], [69, 3], [69, 4], [69, 5], [75, 3], [78, 10], [81, 3], [87, 7],
+    [93, 3], [93, 3],
+  ]);
+  run(45, 60, [
+    [4, 3], [6, 9], [7, 6], [17, 3], [17, 6], [23, 3], [28, 3], [41, 3], [44, 5], [48, 5],
+    [53, 6], [53, 10], [55, 3], [56, 3], [57, 3], [58, 4], [59, 5], [61, 3], [61, 3], [67, 3],
+    [67, 3], [68, 3], [69, 3], [71, 10], [74, 3], [75, 3], [81, 8], [82, 5],
+  ]);
+  assert.throws(() => run(45, 57, [
+    [4, 3], [5, 3], [8, 3], [8, 5], [8, 8], [9, 3], [12, 3], [12, 9], [13, 3], [17, 5],
+    [18, 3], [19, 10], [23, 3], [24, 3], [24, 4], [29, 3], [30, 3], [31, 3], [33, 7], [34, 3],
+    [34, 10], [35, 3], [37, 8], [38, 5], [43, 3], [46, 3], [48, 3], [51, 3], [55, 3], [55, 6],
+    [56, 3], [59, 3], [59, 3], [59, 8], [60, 3], [62, 3], [63, 3],
+  ]), /Inconsistent practice request timing or browser budget/);
+});
+
+test('A07 excludes intermediate HTTPS seed dispatches from a cold wait but permits both endpoints', async t => {
+  const check = await browserPacing(t, { httpsSeed: true });
+  const trial = { limit: 4, count: 6, mark: 9000 };
+  // The seed needs dispatches at 3, 6 and 9 seconds. The other HTTPS
+  // origin cannot hold the gate across 6 s. HTTP proxy pacing is separate.
+  for (const second of [6001, 7000, 8999])
+    assert.throws(() => check({ ...trial, second }), /Inconsistent practice request timing/);
+  check({ ...trial, second: 6000 });
+  check({ ...trial, second: 9000 });
+  check({ ...trial, second: 7000, count: 5 });
+  check({ ...trial, third: 7000, thirdHttp: true });
+});
+
+test('A07 can move an intermediate seed dispatch to the end of a longer wait', async t => {
+  const check = await browserPacing(t, { httpsSeed: true });
+  const trial = { mark: 12000, secondDelay: 4000, limit: 5, count: 7 };
+  // A single target at 11 s would mask the seed dispatch at 9 s.
+  // Two targets at 7 and 11 s allow the seed to use 3, 7 and 12 s.
+  assert.throws(() => check({ ...trial, second: 10999 }), /Inconsistent practice request timing/);
+  check({ ...trial, second: 11000 });
+  check({ ...trial, second: 10999, count: 6 });
+});
+
+test('A07 holds the gate against intermediate dispatches of other HTTPS resources', async t => {
+  const check = await browserPacing(t);
+  const trial = { mark: 3000, limit: 5, count: 8 };
+  // Three targets at 6, 9 and 12 s cannot share 6–10 s with a cold wait.
+  for (const pair of [{ second: 10000, secondDelay: 4000, third: 12000 },
+    { second: 12000, third: 10000, thirdDelay: 4000 }]) {
+    assert.throws(() => check({ ...trial, ...pair }), /Inconsistent practice request timing/);
+    check({ ...trial, ...pair, count: 7 });
+  }
+  check({ ...trial, second: 9000, third: 12000 });
+});
+
+test('A07 reconsiders first wait order when a later HTTPS dispatch needs the same interval', async t => {
+  const check = await browserPacing(t);
+  const trial = { mark: 3000, limit: 6, count: 9, duration: 16000, elapsed: 16000 };
+  for (const reverse of [false, true]) {
+    const run = last => check({ ...trial, more: reverse ? [16000, last] : [last, 16000],
+      moreDelays: reverse ? [3000, 5000] : [5000, 3000] });
+    assert.throws(() => run(15999), /Inconsistent practice request timing/);
+    run(16000);
+  }
+});
+
 test('A07 distinguishes a failed SQLite page from a pending rate limit', async t => {
   const failed = await journalCase(t, '/status/404', 'failed');
   failed("UPDATE jobs SET result=json_set(result,'$.http_status',200)");
@@ -629,6 +825,69 @@ test('A07 rejects empty agent groups and disguised challenges before another req
   assert.equal(verifyResponse('quote-rules', 404, 'text/plain', Buffer.from('Not found')), 3000);
 });
 
+test('A07 keeps exact decimal crawl delays without shortening fractional milliseconds', () => {
+  const rules = 'User-agent: *\nCrawl-delay: ';
+  for (const [value, ms] of [['4.001', 4001], ['4.0010000000000001', 4002], ['8.018', 8018],
+    ['9.99999999999999999', 10000], ['8.125\nCrawl-delay: 4.001', 8125]]) {
+    assert.equal(checkRules(rules + value), ms);
+    for (const key of ['catalog-rules', 'quote-rules', 'exercise-rules'])
+      assert.equal(verifyResponse(key, 200, 'text/plain', Buffer.from(rules + value)), ms);
+  }
+  for (const value of ['10.0000000000000001', '11\nCrawl-delay: 4.001']) {
+    assert.throws(() => checkRules(rules + value));
+    assert.throws(() => verifyResponse('quote-rules', 200, 'text/plain', Buffer.from(rules + value)));
+  }
+});
+
+test('A07 stops on agent labels the robots parser would normalize to an empty token', () => {
+  const rules = text => verifyResponse('exercise-rules', 200, 'text/plain', Buffer.from(text));
+  for (const agent of ['123', '/1.0', '?', ':', '\0']) {
+    const invalid = 'User-agent: ' + agent + '\rDisallow: /';
+    assert.throws(() => rules(invalid));
+    assert.throws(() => rules('User-agent: *\nAllow: /\n' + invalid));
+  }
+  assert.equal(rules('User-agent: OtherBot/2.0\rDisallow: /\rUser-agent: *\rAllow: /'), 3000);
+  assert.throws(() => rules('User-agent: WEB-COLLECTOR-CORE/1.0 # version\nDisallow: /'));
+});
+
+test('A07 stops on a mixed robots and login or challenge response in live preflight and replay', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'practice-mixed-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1700000000000 });
+  t.mock.method(console, 'error', () => {});
+  const request = t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected request'));
+  const rules = 'User-agent: *\nAllow: /\n';
+  for (const html of ['<title>Just a moment...</title>', '<form id="challenge-form"></form>',
+    '<form action="#login"><input type="password"></form>']) {
+    const body = rules + 'Please wait ' + html;
+    const dir = mkdtempSync(join(root, 'case-'));
+    request.mock.resetCalls();
+    request.mock.mockImplementationOnce(async () => new Response(body, { status: 200 }));
+    const attempt = assert.rejects(permission(dir, { live: true }), assert.AssertionError);
+    await turn();
+    t.mock.timers.tick(3100);
+    await attempt;
+    assert.equal(request.mock.callCount(), 1);
+    const started = new Date().toISOString();
+    const entries = Array.from({ length: 8 }, () => ({ status: 200, type: 'text/plain', started, finished: started }));
+    await assert.rejects(permission(dir, { saved: { entries } }), assert.AssertionError);
+    assert.equal(request.mock.callCount(), 1);
+  }
+  const note = rules + '# Example: <input type="password">\nCrawl-delay: 6';
+  assert.equal(verifyResponse('catalog-rules', 200, 'text/plain', Buffer.from(note)), 6000);
+});
+
+test('A07 isolates robots comments from login and challenge markup on other lines', () => {
+  const rules = extra => verifyResponse('quote-rules', 200, 'text/plain', Buffer.from('User-agent: *\n' + extra));
+  for (const end of ['\n', '\r\n', '\r']) {
+    assert.equal(rules('Note: a < b' + end + '# Example: <input type=password>'), 3000);
+    assert.equal(rules('Allow: / # <title>Just a moment</title>' + end + 'Note: a < b'), 3000);
+    assert.throws(() => rules('# <textarea>' + end + 'Login: <input type=password>'));
+    assert.throws(() => rules('Allow: / # <title>Info</title>' + end + 'Error: <title>Just a moment</title>'));
+    assert.throws(() => rules('Gateway: <form action="#login">' + end + 'Field: <input type=password>'));
+  }
+});
+
 test('A07 preserves missing robots headers on replay and refuses ambiguous media types', async t => {
   const bytes = Buffer.from('Not found');
   for (const status of [404, 410]) for (const type of [undefined, 'text/html']) {
@@ -696,6 +955,165 @@ test('A07 reads one top-level data array without executing inline JavaScript', (
     assert.throws(() => authors(data, attr));
 });
 
+test('A07 distinguishes script-wide data declarations from property names and local bindings', () => {
+  const data = 'var data = [{"author":{"name":"fixture"}}];';
+  for (const type of ['text/javascript', 'module']) {
+    const script = text => '<script type="' + type + '">' + text + '</script>';
+    const authors = html => unrenderedAuthors(load(html));
+    for (const extra of [
+      'var {data} = {};', 'var {x: {y: data}} = {x:{}};', 'var [,,...data] = [];',
+      'var [{a: [data]}] = [{a:[]}];', 'if (true) {var data = [];}',
+      'for (var data of []) {}', 'for (var data in {}) {}', 'try {var data;} finally {}',
+    ]) {
+      for (const html of [script(data + extra), script(extra + data), script(data) + script(extra)])
+        assert.throws(() => authors(html), /top-level var data/, extra);
+    }
+    const local = 'var {data: other} = {}; var [,,name] = []; function f() {var data;} ' +
+      'class A { static {var data;} } for (let data of []) {} {const data = [];}';
+    assert.deepEqual(authors(script(local + data + 'throw Error("never execute");')), ['fixture']);
+  }
+});
+
+test('A07 rejects competing top-level function and class names without mistaking inner names for bindings', () => {
+  const data = '<script>var data = [{"author":{"name":"fixture"}}];</script>';
+  const authors = html => unrenderedAuthors(load(html));
+  for (const declaration of ['function data() {}', 'async function* data() {}', 'class data {}',
+    'function d\\u0061ta() {}', 'class dat\\u0061 {}']) {
+    const script = '<script>' + declaration + '</script>';
+    for (const html of [script + data, data + script])
+      assert.throws(() => authors(html), /top-level var data/, declaration);
+  }
+  assert.throws(() => authors(data.replace('</script>', 'function data() {}</script>')), /top-level var data/);
+  const local = 'const f = function data() {}; const C = class data {}; class A { data() {} } ' +
+    'function outer() { class data {} } const obj = {data() {}};';
+  assert.deepEqual(authors('<script>' + local + '</script>' + data), ['fixture']);
+});
+
+test('A07 distinguishes legacy block functions from strict and local declarations', () => {
+  const data = '<script>var data = [{"author":{"name":"fixture"}}];</script>';
+  const authors = (body, attr = '') => unrenderedAuthors(load(data + '<script ' + attr + '>' + body + '</script>'));
+  const block = '{function data() {}}';
+  for (const extra of [block, 'if (true) function data() {}', 'label: function data() {}',
+    'switch (1) {case 1: function data() {}}', 'try {throw {}} catch (data) {' + block + '}',
+    '"use\\x20strict";' + block, '0; "use strict";' + block])
+    assert.throws(() => authors(extra), /top-level var data/, extra);
+  for (const local of ['"use strict";' + block, '"prefix"; /* comment */ \'use strict\';' + block,
+    '{async function data() {}}', '{function* data() {}}', '{class data {}}',
+    '{let data;' + block + '}', 'for (const data of [1]) ' + block, '{class data {} ' + block + '}',
+    'switch (1) {case 1: let data; ' + block + '}', 'try {throw {}} catch ({data}) {' + block + '}',
+    'function outer() ' + block, 'class A {static ' + block + '}'])
+    assert.deepEqual(authors(local), ['fixture'], local);
+  assert.deepEqual(authors(block, 'type="module"'), ['fixture']);
+});
+
+test('A07 checks the local name of module imports and named default declarations', () => {
+  const data = '<script>var data = [{"author":{"name":"fixture"}}];</script>';
+  const authors = code => unrenderedAuthors(load(data + '<script type="module">' + code + '</script>'));
+  for (const statement of ['import data from "fixture";', 'import * as data from "fixture";',
+    'import {data} from "fixture";', 'import other, {x, value as data} from "fixture";',
+    'import {value as d\\u0061ta} from "fixture";', 'export default function data() {}',
+    'export default class data {}'])
+    assert.throws(() => authors(statement), /top-level var data/, statement);
+  for (const statement of ['import "fixture";', 'import {data as other} from "fixture";',
+    'export {x as data} from "fixture";', 'export * as data from "fixture";',
+    'export default function () {}', 'export default class { data() {} }'])
+    assert.deepEqual(authors(statement), ['fixture'], statement);
+});
+
+test('A07 ignores template content consistently when looking for scripts or rendered authors', () => {
+  const data = '<script>var data = [{"author":{"name":"fixture"}}];</script>';
+  const inert = '<template><template>' + data + '</template><div class="quote"><b class="author">X</b></div></template>';
+  const authors = html => unrenderedAuthors(load(html));
+  assert.throws(() => authors('<template>' + data + '</template>'));
+  assert.deepEqual(authors(inert + data), ['fixture']);
+  assert.deepEqual(authors(data + '<noscript>' + data + '</noscript>'), ['fixture']);
+  assert.throws(() => authors(data + '<div class="quote"><b class="author">X</b></div>'));
+});
+
+test('A07 rejects a competing data binding at the same step in preflight and offline replay', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'practice-bindings-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const now = 1700000000000;
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now });
+  t.mock.method(console, 'error', () => {});
+  const catalog = '<h1>Web Scraping Sandbox</h1><a href="http://quotes.toscrape.com/">Default</a>' +
+    '<a href="http://quotes.toscrape.com/js">JavaScript</a>';
+  const body = '<script>var data = [{"author":{"name":"fixture"}}];</script><script>class data {}</script>';
+  const request = t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected follow-up'));
+  for (const [i, text] of ['missing', catalog, 'missing', body].entries())
+    request.mock.mockImplementationOnce(async () => new Response(text, i % 2
+      ? { headers: { 'content-type': 'text/html' } } : { status: 404 }), i);
+  const attempt = assert.rejects(permission(dir, { live: true }), /top-level var data/);
+  for (let i = 0; i < 3; i++) { await turn(); t.mock.timers.tick(3100); }
+  await attempt;
+  assert.equal(request.mock.callCount(), 4);
+  assert.equal(readFileSync(join(dir, 'practice-policy', 'unrendered'), 'utf8'), body);
+  const entries = Array.from({ length: 8 }, (_, i) => {
+    const started = new Date(now + i * 3100).toISOString();
+    return { status: i % 2 ? 200 : 404, type: i % 2 ? 'text/html' : 'text/plain', started, finished: started };
+  });
+  await assert.rejects(permission(dir, { saved: { entries } }), /top-level var data/);
+  assert.equal(request.mock.callCount(), 4);
+});
+
+test('A07 recognizes classic script aliases for both authors and competing declarations', () => {
+  const data = 'var data = [{"author":{"name":"fixture"}}];';
+  const authors = html => unrenderedAuthors(load(html));
+  const names = ['text/jscript', 'text/livescript', 'text/x-ecmascript', 'text/x-javascript',
+    'application/x-ecmascript', 'application/x-javascript',
+    ...Array.from({ length: 6 }, (_, i) => 'text/javascript1.' + i)];
+  for (const name of names) {
+    const attrs = ['type="\t' + name.toUpperCase() + '\f"'];
+    if (name.startsWith('text/')) attrs.push('language="' + name.slice(5) + '"');
+    for (const attr of attrs) {
+      const script = code => '<script ' + attr + '>' + code + '</script>';
+      assert.throws(() => authors('<script>' + data + '</script>' + script('let data;')), /top-level var data/, attr);
+      assert.deepEqual(authors(script(data)), ['fixture'], attr);
+      assert.throws(() => authors(script('export ' + data)), /Invalid exercise script/, attr);
+    }
+  }
+});
+
+test('A07 respects type precedence and exact language values on inline scripts', () => {
+  const data = '<script>var data = [{"author":{"name":"fixture"}}];</script>';
+  const authors = html => unrenderedAuthors(load(html));
+  for (const attr of ['language="javascript "', 'language="ecmascript&#9;"', 'language=" javascript"',
+    'type="text/plain" language="javascript"', 'type=" "', 'type="text/javascript1.6"',
+    'type="text/javascript; charset=utf-8"', 'type="application/javascript1.5"',
+    'type="text/javascript&nbsp;"', 'type="&#x202f;module"', 'type="text/jscript" nomodule']) {
+    const script = data.replace('<script>', '<script ' + attr + '>');
+    assert.throws(() => authors(script), { code: 'ERR_ASSERTION' }, attr);
+    assert.deepEqual(authors(script + data), ['fixture'], attr);
+  }
+  for (const attr of ['language="vbscript" type=""', 'type="text/javascript" language="vbscript"',
+    'language="JaVaScRiPt"', 'language=""'])
+    assert.deepEqual(authors(data.replace('<script>', '<script ' + attr + '>')), ['fixture'], attr);
+});
+
+test('A07 refuses data under ambiguous script type whitespace even alongside a valid script', () => {
+  const data = '<script>var data = [{"author":{"name":"fixture"}}];</script>';
+  const authors = html => unrenderedAuthors(load(html));
+  for (const type of [' MoDuLe ', 'module&#9;', '&#11;text/javascript', 'application/javascript&#x2002;',
+    '&#x3000;text/jscript', 'text/javascript&#x1680;', 'text/javascript&#x200a;', 'text/javascript&#x2028;',
+    'text/javascript&#x205f;']) {
+    const script = data.replace('<script>', '<script type="' + type + '">');
+    assert.throws(() => authors(script), /Ambiguous exercise script type/, type);
+    assert.throws(() => authors(script + data), /Ambiguous exercise script type/, type);
+    assert.deepEqual(authors(script.replace('var data', 'var local') + data), ['fixture'], type);
+  }
+});
+
+test('A07 blocks competing modules with nomodule even though they cannot supply evidence', () => {
+  const data = '<script>var data = [{"author":{"name":"fixture"}}];</script>';
+  const authors = html => unrenderedAuthors(load(html));
+  for (const attr of ['nomodule type="module"', 'type=" MoDuLe " nomodule="false"']) {
+    const script = data.replace('<script>', '<script ' + attr + '>');
+    assert.throws(() => authors(data + script), /Ambiguous exercise script type/, attr);
+    assert.throws(() => authors(script), /Ambiguous exercise script type/, attr);
+    assert.deepEqual(authors(data + script.replace('var data', 'var other')), ['fixture'], attr);
+  }
+});
+
 test('A07 checks the entire declaring script with the correct JavaScript grammar without running it', () => {
   const data = 'var data = [{"author":{"name":"fixture"}}];';
   const authors = (code, type) => unrenderedAuthors(load('<script type="' + type + '">' + code + '</script>'));
@@ -707,7 +1125,7 @@ test('A07 checks the entire declaring script with the correct JavaScript grammar
   }
   for (const code of ['export ' + data, 'import "unresolved-fixture";' + data, data + 'void import.meta.url;']) {
     assert.throws(() => authors(code, 'text/javascript'));
-    assert.deepEqual(authors(code, ' MoDuLe '), ['fixture']);
+    assert.deepEqual(authors(code, 'MoDuLe'), ['fixture']);
   }
   assert.throws(() => authors(data, '&nbsp;module'));
   assert.throws(() => authors(data, 'application/javascript&nbsp;'));
@@ -833,6 +1251,38 @@ test('A07 fits the robots gap and the entire collection span into one attempt', 
   assert.throws(() => check(events));
   second.collected_at = time(3024);
   assert.equal(check(events).valid_content, false);
+});
+
+test('A07 retains policy and run directory identities after reading their files', async t => {
+  if (process.platform === 'win32') return;
+  const root = mkdtempSync(join(tmpdir(), 'practice-parents-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected request'));
+  const id = '11111111-1111-4111-8111-111111111111';
+  const time = new Date(0).toISOString();
+  for (const folder of ['practice-policy', 'runs', join('runs', id)]) {
+    const data = mkdtempSync(join(root, 'case-')), files = new PracticeFiles();
+    // Stop after reading the first file. The same tracker stays in use
+    // through the later trials and signing in a completed replay.
+    const first = folder === 'practice-policy' ? folder : join('runs', id);
+    const dir = join(data, first);
+    mkdirSync(dir, { recursive: true });
+    if (folder === 'practice-policy') {
+      const entries = Array.from({ length: 8 }, () => ({ status: 404, started: time, finished: time }));
+      writeFileSync(join(dir, 'catalog-rules'), 'missing');
+      await assert.rejects(permission(data, { saved: { entries } }, files), { code: 'ENOENT', path: join(dir, 'catalog') });
+    } else {
+      writeFileSync(join(dir, 'events.jsonl'), '');
+      await assert.rejects(replaySample(data, id, plan[0], 3000, {}, undefined, files),
+        { code: 'ENOENT', path: join(dir, 'records.jsonl') });
+    }
+    files.recheck();
+    const path = join(data, folder), original = join(data, 'previous');
+    renameSync(path, original);
+    symlinkSync(original, path);
+    assert.throws(() => files.recheck(), /evidence directory/, folder);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
 });
 
 test('A07 rechecks earlier evidence and refuses special files without waiting', t => {

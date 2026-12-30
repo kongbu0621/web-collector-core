@@ -5,7 +5,7 @@ import { machine, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildDigest, testsDigest, sha } from './core.mjs';
 import { verifyCheckout } from './checkout.mjs';
-import { checkNativeRows } from './native-report.mjs';
+import { checkNativeRows, serialNativeMs } from './native-report.mjs';
 import { decodeLine, decodeSamples, rawDirectory, readReceipt, readRegular } from './stability-archive.mjs';
 import { verifyArchive } from '../../scripts/verify-stability.mjs';
 import { replayRound } from './stability-pages.mjs';
@@ -20,9 +20,8 @@ const inputs = (head, run, tar) => ({ head, run, platform: 'linux-x64', node: pr
 function lifecycle(rows) {
   const { builds } = JSON.parse(readFileSync('browsers.lock.json'));
   const probes = { chromium: builds['chromium-headless'], camoufox: builds.camoufox };
-  const timeouts = checkNativeRows(rows, probes);
-  const timeoutMs = Object.values(timeouts).reduce((sum, ms) => sum + ms, 0);
-  return { nativeCases: rows.length, timeoutMs };
+  checkNativeRows(rows, probes);
+  return { nativeCases: rows.length, attemptMs: serialNativeMs(rows) };
 }
 
 function inspect(dir) {
@@ -55,10 +54,10 @@ function inspect(dir) {
   }
   assert.equal(runs.size, rounds.length * 3);
   replayProgress(data, windows, timeline, report.elapsed_ms, clock);
-  // The worker runs the parallel fixture, then three serial timeout cases,
+  // The worker runs the parallel fixture, then all serial native cases,
   // then the observer. None of those time spans can overlap.
-  const { nativeCases, timeoutMs } = lifecycle(json('lifecycle.json'));
-  const overlap = replayParallel(json('parallel.json'), setupNs - timeoutMs * 1_000_000,
+  const { nativeCases, attemptMs } = lifecycle(json('lifecycle.json'));
+  const overlap = replayParallel(json('parallel.json'), setupNs - attemptMs * 1_000_000,
     { runs, versions: start.versions });
   assert.deepEqual(readdirSync(dir).sort(), Object.keys(hashes).sort());
   checkTrends(report, samples);

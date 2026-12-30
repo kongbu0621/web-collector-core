@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { sha } from './evidence.mjs';
 import { checkNativeSession, checkNativeTraffic } from './native-cases.mjs';
-import { checkNative, expectedRows } from './native-report.mjs';
+import { checkNative, expectedRows, serialNativeMs } from './native-report.mjs';
 import { accepts, evaluate, verify } from './report.mjs';
 import { validateBuild } from '../../scripts/install-browsers.mjs';
 
@@ -71,6 +71,7 @@ function recoveryFixture(operation) {
   const base = 'http://127.0.0.1:9090', paths = ['/ok?a', '/ok?b'];
   const hit = url => ({ url, headers: { host: new URL(base).host }, method: 'GET' });
   const interval = crash ? 8000 : 1000;
+  const checkpoint = crash ? 9600 : 8600;
   const phases = paths.map((path, i) => {
     const time = 0.25 + i * 2 * interval;
     return [{ ...hit('/robots.txt'), time }, { ...hit(path), time: time + interval }];
@@ -83,14 +84,14 @@ function recoveryFixture(operation) {
     if (i) {
       events.push(crash ? { type: 'attempt_started', data: first }
         : { type: 'run_paused', data: { ...paused, elapsed_ms: 8600, counts: { network_requests: 2 } } });
-      events.push({ type: 'run_resumed', data: { elapsed_ms: 8600, previous_state: crash ? 'running' : 'paused' } });
+      events.push({ type: 'run_resumed', data: { elapsed_ms: checkpoint, previous_state: crash ? 'running' : 'paused' } });
     }
     events.push({ type: 'attempt_started', data: attempt },
       { type: 'attempt_result', data: { ...attempt, duration_ms: i ? 8900 : 8600 } },
       { type: 'record_committed', data: { source_id: 'fixture', url } },
       { type: 'page_result', data: { ...attempt, url, final_url: url, record_count: 1, http_status: 200 } });
   }
-  events.push({ type: 'run_finished', data: { ...completed, elapsed_ms: 17500, errors: {}, counts: { requested_pages: 2, unique_pages: 2,
+  events.push({ type: 'run_finished', data: { ...completed, elapsed_ms: checkpoint + 8900, errors: {}, counts: { requested_pages: 2, unique_pages: 2,
     succeeded_pages: 2, failed_pages: 0, pending_pages: 0, records: 2, attempts: crash ? 3 : 2, network_requests: 4 } } });
   return { base, mode: 'http', operation, events, paths, phases };
 }
@@ -123,7 +124,7 @@ test('Native attempts cannot borrow active time from another recovery phase', ()
       e => e[2].data.duration_ms++, e => e[8].data.duration_ms++,
       e => e[6].data.elapsed_ms--, e => e[6].data.elapsed_ms++,
       e => delete e[6].data.elapsed_ms, e => e[8].data.duration_ms = -1,
-      e => e[2].data.duration_ms = '8600', e => e.at(-1).data.elapsed_ms = 17499,
+      e => e[2].data.duration_ms = '8600', e => e.at(-1).data.elapsed_ms--,
       ...(operation === 'resume' ? [e => e[5].data.elapsed_ms++] : []),
     ]) {
       const copy = structuredClone(input);
@@ -131,9 +132,10 @@ test('Native attempts cannot borrow active time from another recovery phase', ()
       assert.throws(() => checkNativeTraffic(copy));
     }
     const interval = operation === 'crash' ? 8000 : 1000;
+    const checkpoint = operation === 'crash' ? 9600 : 8600;
     assert.deepEqual(checkNativeTraffic(input), { ...completed, ...(operation === 'resume' && { pause: paused }),
-      duration_ms: 8900, elapsed_ms: 17500, robots_to_page_ms: interval,
-      before_resume: { duration_ms: 8600, elapsed_ms: 8600, robots_to_page_ms: interval } });
+      duration_ms: 8900, elapsed_ms: checkpoint + 8900, robots_to_page_ms: interval,
+      before_resume: { duration_ms: 8600, elapsed_ms: checkpoint, robots_to_page_ms: interval } });
   }
 });
 
@@ -298,18 +300,53 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
     cleanup: { remainingProcesses: 0, removed: true, uninstalled: true, inspected },
     host: { os: 'Windows_NT', release: '10.0.26100', machine: 'x86_64', cpu: 'AMD64',
       runner: 'Windows-X64', python: 'Python 3.11.15', npm: '11.0.0', sqlite: '3.52.0' } };
+  assert.equal(serialNativeMs(report.rows), 53_789);
   for (const row of report.rows) {
     row.duration_ms = row.operation === 'timeout' ? (row.mode === 'http' ? 1800 : 15000) : 0;
     row.elapsed_ms = row.duration_ms + 1;
     if (row.operation === 'resume' || row.operation === 'crash') {
       const minimum = row.operation === 'crash' ? 7999 : 999;
-      row.before_resume = { duration_ms: minimum, elapsed_ms: minimum, robots_to_page_ms: minimum };
+      const checkpoint = minimum + (row.operation === 'crash' ? 1000 : 0);
+      row.before_resume = { duration_ms: minimum, elapsed_ms: checkpoint, robots_to_page_ms: minimum };
       row.robots_to_page_ms = row.duration_ms = minimum;
-      row.elapsed_ms = 2 * minimum;
+      row.elapsed_ms = checkpoint + minimum;
     }
   }
   const check = r => checkNative(r, inputs, '1', lock);
   assert.equal(check(report).cases, 18);
+  assert.equal(serialNativeMs(report.rows), 53_792);
+  const slower = structuredClone(report);
+  for (const row of slower.rows) {
+    row.elapsed_ms += 3;
+    row.duration_ms++;
+    if (row.before_resume) {
+      row.before_resume.duration_ms += 2;
+      row.before_resume.elapsed_ms += 2;
+    }
+  }
+  assert.equal(check(slower).cases, 18);
+  // The 14 single-phase operations each gained 3 ms of active time.
+  // The four recovery cases gained 2 ms before resume and 1 ms after.
+  assert.equal(serialNativeMs(slower.rows), 53_792 + 14 * 3 + 4 * (2 + 1));
+  const serial = (operation, before, after) => {
+    const copy = structuredClone(report);
+    const row = copy.rows.find(r => r.operation === operation);
+    if (row.before_resume) row.before_resume.elapsed_ms += before;
+    row.elapsed_ms += before + after;
+    assert.equal(check(copy).cases, 18);
+    return serialNativeMs(copy.rows) - 53_792;
+  };
+  assert.equal(serial('cli', 0, 59_999), 59_999);
+  assert.equal(serial('resume', 1, 1), 0);
+  assert.equal(serial('resume', 2, 1), 1);
+  assert.equal(serial('resume', 1, 2), 1);
+  // The checkpoint includes the reservation, even with no other overhead.
+  // Moving the cumulative total by the same amount keeps phase two intact.
+  for (const delta of [-1000, -999, -1]) assert.throws(() => serial('crash', delta, 0), /reservation/);
+  assert.equal(serial('crash', 1, 1), 0);
+  assert.equal(serial('crash', 2, 1), 1);
+  assert.equal(serial('crash', 1, 2), 1);
+  assert.equal(serial('crash', 3, 5), 6);
   assert.deepEqual(check(report).inspected, inspected);
   for (const phase of ['initial', 'reinstalled']) {
     for (const launcher of Object.keys(counts)) {

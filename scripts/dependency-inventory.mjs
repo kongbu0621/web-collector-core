@@ -33,11 +33,28 @@ export function noticesFor(root) {
   return files.sort().map(name => ({ name, sha256: digest('sha256', readFileSync(join(root, name))).toString('hex') }));
 }
 
-function packageName(path) {
-  const names = ('/' + path).split('/node_modules/');
-  assert.equal(names.shift(), '', path);
-  for (const name of names) assert.match(name, /^(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*$/, path);
-  return names.at(-1);
+// npm's exclusions and leading character rules apply to the whole name.
+function validPackageName(name) {
+  return !/^(?:node_modules|favicon\.ico)$/i.test(name) &&
+    /^(?:@[\w.-]+\/[\w-]|[a-zA-Z0-9])[\w.-]*$/.test(name);
+}
+
+// Consume the whole scoped name before looking for another installation.
+// Both @appnode_modules/leaf and @app/node_modules are valid names.
+export function packageName(path) {
+  const parts = path.split('/');
+  let name;
+  for (let i = 0; i < parts.length;) {
+    assert.equal(parts[i++], 'node_modules', path);
+    name = parts[i++];
+    assert.ok(name, path);
+    if (name.startsWith('@')) {
+      assert.ok(parts[i], path);
+      name += '/' + parts[i++];
+    }
+    assert.ok(validPackageName(name), path);
+  }
+  return name;
 }
 
 function installedPaths(directory, packages, consumer) {
@@ -123,9 +140,29 @@ export function matchesReviewedRange(version, spec) {
   return !!actual && compare(actual, min) >= 0 && (!max || compare(actual, max) < 0);
 }
 
+// npm keeps both declarations in package.json but removes the shadowed
+// ordinary declaration from a v3 lock, even on the project itself.
+export function ordinaryDependencies(pin) {
+  return Object.entries(pin?.dependencies ?? {}).filter(([name]) => !Object.hasOwn(pin.optionalDependencies ?? {}, name));
+}
+
+// Installation checks and platform pruning must agree on which imports
+// are required. Optional declarations override ordinary ones, then peers.
+export function* dependencyEdges(pin) {
+  for (const [name, spec] of ordinaryDependencies(pin)) yield { name, spec };
+  for (const [name, spec] of Object.entries(pin?.optionalDependencies ?? {})) {
+    yield { name, spec, optional: true };
+  }
+  for (const [name, spec] of Object.entries(pin?.peerDependencies ?? {})) {
+    if (Object.hasOwn(pin.dependencies ?? {}, name) || Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;
+    yield { name, spec, peer: true, optional: pin.peerDependenciesMeta?.[name]?.optional === true };
+  }
+}
+
 export function checkRequiredChildren(path, pin, resolve, { reviewed = false } = {}) {
   function checkVersion(name, spec, installed) {
-    if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(spec)) {
+    // Exact pins identify the complete published version, including build metadata.
+    if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(spec)) {
       assert.equal(installed.version, spec, 'Exact dependency ' + name + ' of ' + path);
     } else {
       const valid = matchesReviewedRange(installed.version, spec);
@@ -133,38 +170,71 @@ export function checkRequiredChildren(path, pin, resolve, { reviewed = false } =
       assert.notEqual(valid, false, 'Dependency range ' + name + ' of ' + path + ' requires ' + spec);
     }
   }
-  for (const [name, spec] of Object.entries(pin?.dependencies ?? {})) {
-    if (Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;
+  for (const { name, spec, peer, optional } of dependencyEdges(pin)) {
     const installed = resolve(name);
-    assert.ok(installed, 'Missing dependency ' + name + ' of ' + path);
-    checkVersion(name, spec, installed);
-  }
-  // npm lets an optional declaration override a regular one. Only absence
-  // is optional: an installed copy still has to satisfy the effective spec.
-  for (const [name, spec] of Object.entries(pin?.optionalDependencies ?? {})) {
-    const installed = resolve(name);
-    if (installed) checkVersion(name, spec, installed);
-  }
-  for (const [name, spec] of Object.entries(pin?.peerDependencies ?? {})) {
-    // npm gives an ordinary or optional dependency precedence for the same name.
-    if (Object.hasOwn(pin.dependencies ?? {}, name) || Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;
-    const installed = resolve(name);
-    if (!installed && pin.peerDependenciesMeta?.[name]?.optional === true) continue;
-    assert.ok(installed, 'Missing peer ' + name + ' of ' + path);
+    if (!installed && optional) continue;
+    assert.ok(installed, (peer ? 'Missing peer ' : 'Missing dependency ') + name + ' of ' + path);
     // A peer belongs beside the importer or higher up. A private copy
     // shadows that peer even when both versions satisfy the range.
-    assert.notEqual(installed.path, path + '/node_modules/' + name, 'Private peer ' + name + ' of ' + path);
+    if (peer) assert.notEqual(installed.path, path + '/node_modules/' + name, 'Private peer ' + name + ' of ' + path);
     checkVersion(name, spec, installed);
   }
 }
 
-export function checkManifest(path, observed, expected) {
-  for (const key of ['dependencies', 'optionalDependencies', 'peerDependencies', 'peerDependenciesMeta']) {
-    const value = observed[key] === undefined ? {} : observed[key];
-    assert.ok(value && typeof value === 'object' && !Array.isArray(value), path + ' ' + key);
-    assert.deepEqual(value, expected[key] === undefined ? {} : expected[key], path + ' ' + key);
+// Compare overrides first so a changed optional declaration is reported
+// at its source, before it can affect the ordinary dependency comparison.
+const declarationKeys = ['optionalDependencies', 'dependencies', 'peerDependencies', 'peerDependenciesMeta'];
+const selectorKeys = ['os', 'cpu', 'libc'];
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function checkSelectors(pin, path = '') {
+  for (const key of selectorKeys) {
+    const list = pin[key];
+    if (list !== undefined) assert.ok(Array.isArray(list) && list.length && list.every(v => typeof v === 'string' && v),
+      (path ? path + ' ' + key + ': ' : '') + 'Invalid platform selector');
   }
-  for (const key of ['os', 'cpu', 'libc']) assert.deepEqual(observed[key], expected[key], path + ' ' + key);
+}
+
+// Match npm's platform lists. An explicit exclusion takes precedence, and
+// a list containing only exclusions allows every other value.
+function matchesPlatform(values, target) {
+  if (values === undefined) return true;
+  if (!target || values.includes('!' + target)) return false;
+  return (values.length === 1 && values[0] === 'any') || values.includes(target) ||
+    values.every(v => v.startsWith('!'));
+}
+
+export function appliesTo(pin, platform) {
+  checkSelectors(pin);
+  const [os, cpu] = platform.split('-');
+  return matchesPlatform(pin.os, os) && matchesPlatform(pin.cpu, cpu) &&
+    matchesPlatform(pin.libc, os === 'linux' ? 'glibc' : undefined);
+}
+
+// An omitted package has no on-disk manifest to compare. Its lock fields
+// still follow the same shape as resolution_fields in review-archives.py.
+export function checkDeclarations(path, pin) {
+  for (const key of declarationKeys) {
+    if (pin[key] === undefined) continue;
+    assert.ok(record(pin[key]), path + ' ' + key);
+    for (const [name, value] of Object.entries(pin[key])) {
+      assert.ok(validPackageName(name), path + ' ' + key + ' package name');
+      if (key === 'peerDependenciesMeta') {
+        assert.ok(record(value) && (value.optional === undefined || typeof value.optional === 'boolean'), path + ' ' + key);
+      } else assert.ok(typeof value === 'string' && value, path + ' ' + key);
+    }
+  }
+  checkSelectors(pin, path);
+}
+
+export function checkManifest(path, observed, expected) {
+  checkDeclarations(path, observed);
+  checkDeclarations(path, expected);
+  const declarations = (pin, key) => key === 'dependencies' ? Object.fromEntries(ordinaryDependencies(pin)) : pin[key] ?? {};
+  for (const key of declarationKeys) {
+    assert.deepEqual(declarations(observed, key), declarations(expected, key), path + ' ' + key);
+  }
+  for (const key of selectorKeys) assert.deepEqual(observed[key], expected[key], path + ' ' + key);
 }
 
 export function verifyTree(directory, lock, project, tarball) {
@@ -178,6 +248,7 @@ export function verifyTree(directory, lock, project, tarball) {
   // The project is excluded from the dependency inventory. Check both
   // representations independently against the source before excluding it.
   checkManifest(root || project.name, entry, project);
+  assert.ok(appliesTo(entry, process.platform + '-' + process.arch), 'Incompatible project platform');
   if (Object.hasOwn(entry, 'name')) assert.equal(entry.name, project.name, root);
   if (tarball) {
     assert.ok(installed.has(root), root);
@@ -192,14 +263,23 @@ export function verifyTree(directory, lock, project, tarball) {
   }
   assert.equal(entry.version, project.version);
   assert.equal(entry.license, project.license);
-  for (const section of tarball ? ['dependencies'] : ['dependencies', 'devDependencies']) {
-    assert.deepEqual(entry[section], project[section], section);
-    for (const [name, version] of Object.entries(project[section])) {
-      const path = dependencyPath(installed, root, name);
-      assert.ok(path, 'Missing dependency ' + name + ' of ' + root);
-      assert.equal(packages[path].version, version, path);
-    }
+  const direct = ordinaryDependencies(project);
+  if (!tarball) {
+    assert.deepEqual(entry.devDependencies, project.devDependencies, 'devDependencies');
+    direct.push(...Object.entries(project.devDependencies ?? {}));
   }
+  for (const [name, version] of direct) {
+    const path = dependencyPath(installed, root, name);
+    assert.ok(path, 'Missing dependency ' + name + ' of ' + root);
+    assert.equal(packages[path].version, version, path);
+  }
+  function checkImports(path, pin) {
+    checkRequiredChildren(path, pin, child => {
+      const target = dependencyPath(installed, path, child);
+      return target && { path: target, version: packages[target].version };
+    });
+  }
+  checkImports(root, entry);
   const inventory = [];
   for (const [path, pin] of Object.entries(packages)) {
     if (!path || path === root) continue;
@@ -219,19 +299,28 @@ export function verifyTree(directory, lock, project, tarball) {
       assert.equal(local.version, version, path);
       assert.equal(local.license, license, path);
       checkManifest(path, local, pin);
-      checkRequiredChildren(path, pin, child => {
-        const target = dependencyPath(installed, path, child);
-        return target && { path: target, version: packages[target].version };
-      });
-    } else assert.equal(pin.optional, true, 'Missing non-optional ' + path);
+      checkImports(path, pin);
+    } else {
+      assert.equal(pin.optional, true, 'Missing non-optional ' + path);
+      checkDeclarations(path, pin);
+    }
     inventory.push({ path, version, license, integrity, installed: installed.has(path) });
   }
   return inventory;
 }
 
 export function consumerReport(inventory, source) {
-  const sorted = [...inventory].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-  const paths = new Set(sorted.map(row => row.path));
+  // Hash the same field order as review-archives.py, independent of how
+  // the caller constructed each row. Never silently drop additional fields.
+  const paths = new Set();
+  const sorted = inventory.map(row => {
+    const { path, version, license, integrity, installed } = row;
+    assert.deepEqual(Object.keys(row).sort(), ['installed', 'integrity', 'license', 'path', 'version'], 'Invalid consumer row');
+    assert.equal(typeof installed, 'boolean', 'Invalid consumer row');
+    assert.ok(!paths.has(path), 'Duplicate consumer path: ' + path);
+    paths.add(path);
+    return { path, version, license, integrity, installed };
+  }).sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   const differences = [];
   for (const { path, version, license, integrity } of sorted) {
     const pin = source.packages[path];
@@ -284,13 +373,19 @@ export function inspectConsumer(directory, lock, project, tarball, source, check
   const known = new Map(Object.values(source.packages).map(pin => [pin.integrity, pin]));
   for (const row of catalog.differences) known.set(row.integrity, catalog.manifests[row.path]);
   const consumerNotices = { platform: process.platform + '-' + process.arch, packages: {} };
+  const copies = new Map();
   for (const { path, version, installed, integrity } of inventory) {
     if (known.has(integrity)) checkManifest(path, lock.packages[path], known.get(integrity));
     const name = packageName(path);
     const filename = name.split('/').at(-1) + '-' + version + '.tgz';
     assert.equal(lock.packages[path].resolved, 'https://registry.npmjs.org/' + name + '/-/' + filename,
       'Unexpected registry source: ' + path);
-    if (installed) consumerNotices.packages[path] = noticesFor(join(directory, path));
+    if (installed) {
+      const files = noticesFor(join(directory, path));
+      if (copies.has(integrity)) assert.deepEqual(files, copies.get(integrity), 'Installed notices: ' + path);
+      else copies.set(integrity, files);
+      consumerNotices.packages[path] = files;
+    }
   }
   return { consumerDependencies: consumerReport(inventory, source), consumerNotices };
 }

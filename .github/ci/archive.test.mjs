@@ -117,6 +117,19 @@ test('baseline rechecks the exact Git test changes and input hashes despite a fr
     return check({ sha256: sha(data) });
   };
   assert.deepEqual(validate(info).changedTests, info.changedTests);
+  for (const end of ['\n', '\r\n']) {
+    const text = JSON.stringify(info, null, 2).replaceAll('\n', end) + end;
+    writeFileSync(join(dir, 'baseline.json'), text);
+    const record = check({ sha256: sha(text) });
+    assert.deepEqual(record, { ...info, reportSha256: sha(text) });
+  }
+  const original = JSON.stringify(info);
+  for (const suffix of ['.0', 'e0']) {
+    const text = original.replace('"testFiles":' + info.testFiles, '$&' + suffix);
+    assert.notEqual(text, original);
+    writeFileSync(join(dir, 'baseline.json'), text);
+    assert.throws(() => check({ sha256: sha(text) }), /integer/);
+  }
   const { changedTests: changes, sha256 } = info;
   assert.ok(changes.length > 1);
   for (const changedTests of [[], changes.slice(1), changes.toReversed(), [...changes, changes[0]], ['A\ttests/missing']]) {

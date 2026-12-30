@@ -1,6 +1,5 @@
 // Recompute the reduced receipt locally. Never export raw pages or records.
 import assert from 'node:assert/strict';
-import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { eventSchema, hash, readRun } from '../dist/index.js';
@@ -270,13 +269,14 @@ function checkRequestCapacity(marks, delays, seed, minimum, started, requests, l
   const fixed = [...marks].filter(([origin]) => origin.startsWith('https:'))
     .map(([, mark]) => mark).sort((a, b) => a - b);
   let capacity = seedSlots;
-  const https = [];
+  const https = [], proxy = [];
   const singleEnds = new Set();
   for (const [origin, mark] of marks) {
     if (origin === seed) continue;
     assert.ok(mark >= navigation);
     if (origin.startsWith('http:')) {
-      capacity += slots(origin, navigation); // The proxy has its own queue.
+      proxy.push(origin);
+      capacity += Math.max(1, slots(origin, navigation)); // Counted before proxy pacing.
       continue;
     }
     const interval = gap(origin);
@@ -285,7 +285,8 @@ function checkRequestCapacity(marks, delays, seed, minimum, started, requests, l
     // with that mark need an earlier target and another browser admission.
     const single = mark - interval >= navigation && latestWaitEnd(mark, interval, fixed) === mark;
     if (single) singleEnds.add(interval === 0 ? origin : mark);
-    https.push({ mark, gap: interval, single });
+    const lastRepeat = latestWaitEnd(mark - interval, interval, fixed);
+    https.push({ id: https.length, mark, gap: interval, single, lastRepeat });
   }
 
   // Count how many origins could reach at least k targets. Reaching k
@@ -309,7 +310,212 @@ function checkRequestCapacity(marks, delays, seed, minimum, started, requests, l
     capacity += possible;
     if (!possible || capacity >= requests) break;
   }
-  assert.ok(requests <= capacity);
+  // HTTP targets are counted before the proxy checks robots. Only HTTPS
+  // can consume an admission without a corresponding target in the count.
+  assert.ok(requests >= 1 + proxy.length && requests <= capacity);
+  let exhausted = false;
+
+  // The per-k maxima above may require incompatible orders. Also check
+  // a common schedule, separating a single navigation at the seed mark
+  // from an earlier navigation that needs a second seed admission.
+  function fits(from, leastSeed, mostSeed) {
+    if ([...marks.values()].some(mark => mark < from)) return false;
+    const proxyMax = proxy.reduce((sum, origin) => sum + Math.max(1, slots(origin, from)), 0);
+    const lower = Math.max(0, requests - mostSeed - proxyMax);
+    // A repeated HTTPS seed has the same gate as its resources. Reserve
+    // navigation and the last request, then place any intermediate ones.
+    const queuedSeed = seed.startsWith('https:') && mostSeed > leastSeed && gap(seed) > 0;
+    const need = queuedSeed ? Math.max(0, requests - leastSeed - proxyMax) : lower;
+    const room = requests - leastSeed - proxy.length;
+    // Only unused admissions can cover HTTPS origins still at robots.
+    const required = Math.max(0, https.length - (limit - requests));
+    // First try the earliest waits. Check each proposed schedule against
+    // actual dispatch opportunities. If capacity was lost, another order
+    // or a later start may work. Both passes share one search budget.
+    const search = { fixed, earliest: new Map(), remaining: 100000, plan: [] };
+    const pending = queuedSeed ? [{ id: -1, gap: gap(seed), mark: marks.get(seed), next: from + gap(seed) }] : [];
+    search.finish = more => {
+      if (fitsDispatches(search.plan.concat(more), pending, need)) return true;
+      search.retry = true;
+      return false;
+    };
+    let found = firstWaitSchedule(https, from, lower, room, required, search, []);
+    if (!found && search.retry && search.remaining >= 0) {
+      search.plan = null;
+      search.earliest.clear();
+      found = firstWaitSchedule(https, from, need, room, required, search, pending);
+    }
+    if (search.remaining < 0) exhausted = true;
+    return found;
+  }
+  https.sort((a, b) => a.mark - b.mark || a.gap - b.gap);
+  const consistent = fits(marks.get(seed), 1, 1) || (seedSlots > 1 && fits(navigation, 2, seedSlots));
+  assert.ok(consistent, exhausted ? 'Practice request schedule too complex to verify' :
+    'Inconsistent practice request timing or browser budget');
+}
+
+// With the first waits fixed, every intermediate dispatch can use its
+// earliest free instant. Dispatches may coincide with either endpoint,
+// but none can split another origin's uninterrupted robots wait.
+function fitsDispatches(plan, seed, need) {
+  const pending = [...seed];
+  for (const { origin, end } of plan) {
+    need--;
+    if (!origin.gap) return true;
+    if (end < origin.mark) {
+      need--;
+      pending.push({ ...origin, next: end + origin.gap });
+    }
+  }
+  for (const { gap, mark, next } of pending) {
+    let at = next;
+    for (const { origin, end } of plan) {
+      const start = end - origin.gap;
+      while (need > 0 && at <= start && at + gap <= mark) {
+        need--;
+        at += gap;
+      }
+      if (at < end) at = end;
+    }
+    if (at + gap <= mark) need -= Math.floor((mark - at) / gap);
+  }
+  return need <= 0;
+}
+
+// The remaining origins must supply between need and room targets, on
+// at least required origins. A single target ends exactly at its mark.
+// In the second pass a repeated origin contributes two fixed requests.
+// Its pending dispatches remain optional, leaving room for later origins.
+function firstWaitSchedule(origins, ready, need, room, required, search, pending) {
+  if (room < required || need > room) return false;
+  let extra = 0, dispatch = Infinity;
+  const available = [];
+  if (need <= required) pending = [];
+  for (const { id, next, gap, mark } of pending) {
+    const at = Math.max(ready, next);
+    if (at + gap > mark) continue;
+    dispatch = Math.min(dispatch, at);
+    extra += Math.floor((mark - at) / gap);
+    available.push(id + '@' + at);
+  }
+  if (!required && need <= extra) return !search.plan || search.finish([]);
+  if (!origins.length || --search.remaining < 0) return false;
+  const { fixed, earliest } = search;
+  // With identical outstanding work an earlier finish dominates a later
+  // one. The minimum target count can never be below the origin count.
+  const key = [Math.max(need, required), room, required, ...origins.map(o => o.id), '/', ...available.sort()].join();
+  if (earliest.get(key) <= ready) return false;
+  earliest.set(key, ready);
+
+  const shortest = Math.min(...origins.map(o => o.gap));
+  // Even if all waits take the shortest gap, leftover fragments in
+  // different windows cannot be pooled to fit another origin.
+  if (shortest && required) {
+    let slots = 0, start = ready;
+    for (const stop of fixed) if (stop > start) {
+      slots += Math.floor((stop - start) / shortest);
+      start = stop;
+    }
+    if (slots < required) return false;
+  }
+  const repeats = [], deadlines = [], singles = [];
+  let lastSingle, lastSingleOnly, total = 0;
+  for (const origin of origins) {
+    const { mark, gap, single, lastRepeat } = origin;
+    if (ready + gap > mark) continue;
+    if (single && (!gap || mark !== lastSingle)) {
+      singles.push({ origin, end: mark });
+      if (gap) lastSingle = mark;
+    }
+    let capacity = single ? 1 : 0;
+    if (room >= 2 && ready + gap <= lastRepeat) {
+      let start = ready;
+      for (const barrier of fixed) {
+        if (barrier >= start + gap) break;
+        if (barrier > start) start = barrier;
+      }
+      const end = start + gap;
+      capacity = gap ? 1 + Math.floor((mark - end) / gap) : room;
+      repeats.push({ origin, end, capacity });
+    }
+    // Of tied origins that can only run once, keep the shortest wait.
+    if (!capacity || (capacity === 1 && gap && mark === lastSingleOnly)) continue;
+    if (capacity === 1 && gap) lastSingleOnly = mark;
+    total += capacity;
+    const due = single ? mark : lastRepeat;
+    deadlines.push({ gap, deadline: usableTime(ready, due, shortest, fixed) });
+  }
+
+  // Distinct single-target ends cannot conflict because all are barriers.
+  // Among single targets only the earliest end need be tried first: that
+  // origin would expire if any later single went first.
+  if (Math.max(need, required) <= singles.length) {
+    return !search.plan || search.finish(singles.slice(0, Math.max(need, required)));
+  }
+  if ((!repeats.length && !extra) || total + extra < need || required + Math.max(0, required - singles.length) > room ||
+      serialWaits(deadlines) < required) return false;
+  function next(origin, end, min, max) {
+    const rest = origins.filter(o => o !== origin && o.mark - end >= o.gap);
+    if (search.plan) {
+      search.plan.push({ origin, end });
+      const fits = firstWaitSchedule(rest, end, Math.max(0, need - max), room - min, Math.max(0, required - 1), search, []);
+      search.plan.pop();
+      return fits;
+    }
+    const nextPending = max > min && origin.gap ? [...pending, { ...origin, next: end + origin.gap }] : pending;
+    return firstWaitSchedule(rest, end, Math.max(0, need - (origin.gap ? min : max)), room - min,
+      Math.max(0, required - 1), search, nextPending);
+  }
+  // The next action can be another first wait or the earliest pending
+  // dispatch. Group simultaneous dispatches. Taking one never commits us
+  // to using it if later origins already satisfy the request count.
+  if (extra) {
+    let balance = need;
+    const after = [];
+    for (const origin of pending) {
+      if (origin.next > dispatch) after.push(origin);
+      else if (dispatch + origin.gap <= origin.mark) {
+        balance--;
+        if (dispatch + 2 * origin.gap <= origin.mark)
+          after.push({ ...origin, next: dispatch + origin.gap });
+      }
+    }
+    if (firstWaitSchedule(origins, dispatch, Math.max(0, balance), room, required, search, after)) return true;
+  }
+  const first = singles[0];
+  if (first && next(first.origin, first.end, 1, 1)) return true;
+  // Try the earliest deadlines first among origins without a single-target option.
+  repeats.sort((a, b) => Number(a.origin.single) - Number(b.origin.single) ||
+    a.origin.lastRepeat - b.origin.lastRepeat || b.origin.gap - a.origin.gap);
+  const assigned = new Set();
+  let previous;
+  for (const { origin, end, capacity } of repeats) {
+    if (search.remaining < 0) return false;
+    if (previous?.mark === origin.mark && previous.gap === origin.gap) continue;
+    // If two targets suffice here, equal-length repeat-only waits can
+    // be exchanged to put the earliest deadline first. This does not
+    // apply to origins that might instead run once at their own mark.
+    if (!origin.single && need <= required + 1) {
+      if (assigned.has(origin.gap)) continue;
+      assigned.add(origin.gap);
+    }
+    if (next(origin, end, 2, capacity)) return true;
+    previous = origin;
+  }
+  return false;
+}
+
+// Even the shortest remaining first wait cannot use fragments cut off
+// by fixed marks. Remove those fragments before bounding the queue.
+function usableTime(start, end, shortest, fixed) {
+  let total = 0;
+  for (const stop of fixed) {
+    if (stop <= start) continue;
+    if (stop >= end) break;
+    if (stop - start >= shortest) total += stop - start;
+    start = stop;
+  }
+  return total + (end - start >= shortest ? end - start : 0);
 }
 
 // The gate holds the queue from a cold robots request through its first
@@ -404,9 +610,9 @@ export function compareJournal(dir, config, events, records, files = new Practic
 
 export async function replaySample(data_dir, run_id, spec, interval, runtime, stream, files = new PracticeFiles()) {
   assert.match(run_id, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
-  assert.ok(lstatSync(join(data_dir, 'runs')).isDirectory());
+  files.trackDirectory(join(data_dir, 'runs'));
   const dir = join(data_dir, 'runs', run_id);
-  assert.ok(lstatSync(dir).isDirectory());
+  files.trackDirectory(dir);
   const read = name => files.read(join(dir, name));
   const log = read('events.jsonl'), payload = read('records.jsonl'), input = read('config.json');
   const events = rows(log);

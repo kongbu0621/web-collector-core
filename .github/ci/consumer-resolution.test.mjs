@@ -1,17 +1,217 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { checkRequiredChildren, json, verifyTree } from '../../scripts/dependency-inventory.mjs';
-import { appliesTo, installedConsumerReport } from '../../scripts/consumer-resolution.mjs';
+import { checkManifest, checkRequiredChildren, consumerReport, json, verifyTree } from '../../scripts/dependency-inventory.mjs';
+import { appliesTo, installedConsumerReport, platformOmissions } from '../../scripts/consumer-resolution.mjs';
 import { installation } from './consumer-fixture.mjs';
 import { checkResolution, reviewConsumer } from './report.mjs';
+import { checkoutCandidate } from './candidate.mjs';
 
 test('archive review validates the observed installation before writing portable notices', () => {
   execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-IB', '.github/ci/test-consumer-archives.py']);
+});
+
+function reviewedPackages() {
+  const source = json('package-lock.json');
+  const catalog = json('docs/evidence/v01-consumer-notices.json');
+  const packages = { ...source.packages };
+  for (const pin of catalog.differences) packages[pin.path] = { ...pin, ...catalog.manifests[pin.path] };
+  return { source, catalog, packages };
+}
+
+test('A30 preserves scoped names containing node_modules in live and relocated packages', () => {
+  const { source, packages } = reviewedPackages();
+  const parent = 'node_modules/@sample/node_modules';
+  const leaf = 'node_modules/@appnode_modules/leaf';
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    let inventory;
+    const deps = installation(platform, rows => {
+      for (const [path, byte] of [[parent, 1], [leaf, 2], [parent + '/' + leaf, 2],
+        ['node_modules/@demo/_leaf', 4], ['node_modules/@demo/-leaf', 5]]) {
+        const pin = { version: '1.0.0', license: 'MIT', integrity: 'sha512-' + Buffer.alloc(64, byte).toString('base64') };
+        packages[path] = pin;
+        rows.push({ path, ...pin, installed: true });
+      }
+      inventory = rows;
+    });
+    assert.deepEqual(installedConsumerReport(inventory, source, packages, platform), deps);
+    assert.equal(checkResolution(deps, platform), 12);
+    for (const bad of ['@sample', '@sample/', '@sample/a/b', 'x//y', 'x/node_modules/',
+      'node_modules', 'NODE_MODULES', 'favicon.ico', 'minimatch/node_modules/node_modules',
+      '-leaf', '_leaf', 'minimatch/node_modules/_leaf']) {
+      const invalid = installation(platform, rows => {
+        // Use unreviewed bytes so the archive identity check cannot mask a path error.
+        rows.push({ path: 'node_modules/' + bad, version: '1.0.0', license: 'MIT',
+          integrity: 'sha512-' + Buffer.alloc(64, 3).toString('base64'), installed: true });
+      });
+      assert.throws(() => checkResolution(invalid, platform),
+        error => error.code === 'ERR_ASSERTION' && error.message.split('\n')[0] === 'node_modules/' + bad, bad);
+    }
+  }
+});
+
+test('A30 hashes canonical consumer rows and rejects ambiguous inventories', () => {
+  const { source, packages } = reviewedPackages();
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    let inventory;
+    const deps = installation(platform, rows => { inventory = rows; });
+    const reordered = inventory.toReversed().map(row => Object.fromEntries(Object.entries(row).reverse()));
+    assert.deepEqual(consumerReport(reordered, source), deps);
+    assert.deepEqual(installedConsumerReport(reordered, source, packages, platform), deps);
+    const [first, ...rest] = inventory;
+    assert.throws(() => consumerReport([...inventory, first], source), /Duplicate consumer path/);
+    for (const row of [{ ...first, extra: 1 }, { ...first, installed: 1 }, { ...first, installed: undefined }]) {
+      assert.throws(() => consumerReport([row, ...rest], source), /Invalid consumer row/);
+    }
+  }
+});
+
+test('A30 accounts for hoisted dependencies of an incompatible optional package', () => {
+  const parent = 'node_modules/host', leaf = 'node_modules/@sample/leaf', helper = 'node_modules/helper';
+  const deps = { '@sample/leaf': '1.0.0' };
+  const root = { optionalDependencies: { host: '1.0.0' } };
+  const pins = new Map([
+    [leaf, { dependencies: { helper: '*' } }],
+    [helper, { dependencies: deps }],
+    [parent, { os: ['darwin'], dependencies: deps }],
+    ['', root],
+  ]);
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    assert.deepEqual(platformOmissions(pins, platform), new Set([parent, leaf, helper]));
+    // A dependency needed outside the omitted branch survives, as do its imports.
+    for (const key of ['dependencies', 'devDependencies', 'peerDependencies']) {
+      const shared = new Map(pins).set('', { ...root, [key]: deps });
+      assert.deepEqual(platformOmissions(shared, platform), new Set([parent]));
+    }
+    const privateCopy = parent + '/' + leaf;
+    const nested = new Map(pins).set(privateCopy, {});
+    assert.deepEqual(platformOmissions(nested, platform), new Set([parent, privateCopy]));
+    assert.deepEqual(platformOmissions(pins, 'darwin-arm64'), new Set());
+
+    const { source, packages } = reviewedPackages();
+    const rows = [];
+    installation(platform, items => rows.push(...items));
+    for (const [path, fields] of pins) {
+      if (!path) continue;
+      const pin = { version: '1.0.0', license: 'MIT', integrity: 'sha512-' + Buffer.alloc(64, rows.length).toString('base64') };
+      packages[path] = { ...pin, ...fields, optional: true };
+      rows.push({ path, ...pin, installed: false });
+    }
+    const project = source.packages[''];
+    Object.assign(project, root);
+    const inspect = () => installedConsumerReport(rows, source, packages, platform);
+    assert.ok(inspect().omitted.includes(leaf));
+    project.optionalDependencies = { ...root.optionalDependencies, ...deps };
+    assert.throws(inspect, /platform packages/);
+    for (const row of rows) if (row.path === leaf || row.path === helper) row.installed = true;
+    assert.ok(!inspect().omitted.includes(leaf));
+  }
+});
+
+test('A30 follows required imports up to the optional boundary of an incompatible child', () => {
+  const host = 'node_modules/host', leaf = 'node_modules/leaf', helper = 'node_modules/helper';
+  const middle = 'node_modules/middle', required = { leaf: '*', helper: '*' };
+  const pins = new Map([
+    ['', { optionalDependencies: { middle: '*' } }],
+    [middle, { dependencies: { host: '*' } }],
+    [host, { dependencies: required }],
+    [leaf, { os: ['darwin'] }],
+    [helper, {}],
+  ]);
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    const omitted = changes => platformOmissions(new Map([...pins, ...changes]), platform);
+    assert.deepEqual(omitted([]), new Set([middle, host, leaf, helper]));
+    assert.deepEqual(omitted([[middle, { optionalDependencies: { host: '*' } }]]), new Set([host, leaf, helper]));
+    assert.deepEqual(omitted([['', { dependencies: { helper: '*' }, optionalDependencies: { middle: '*' } }]]),
+      new Set([middle, host, leaf]));
+    assert.deepEqual(omitted([[host, { dependencies: required, optionalDependencies: { leaf: '*' } }]]), new Set([leaf]));
+    assert.deepEqual(omitted([[host, { peerDependencies: required }]]), new Set([middle, host, leaf, helper]));
+    assert.deepEqual(omitted([[host, { peerDependencies: required, peerDependenciesMeta: { leaf: { optional: true } } }]]),
+      new Set([leaf]));
+    assert.deepEqual(omitted([[host, { dependencies: { ...required, middle: '*' } }]]), new Set([middle, host, leaf, helper]));
+  }
+});
+
+test('A30 accepts npm lock normalization only for overridden ordinary dependencies', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'collector-override-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const root = { name: 'fixture', version: '1.0.0', license: 'MIT', optionalDependencies: { leaf: '2.0.0' } };
+  const raw = { ...root, dependencies: { leaf: '1.0.0' } };
+  const lock = { name: root.name, version: root.version, lockfileVersion: 3, packages: { '': root } };
+  assert.deepEqual(verifyTree(dir, lock, raw), []);
+  checkManifest('host', raw, root);
+  assert.throws(() => checkManifest('host', raw, { dependencies: raw.dependencies }), /host optionalDependencies/);
+  for (const change of [{ dependencies: { leaf: 0 } }, { dependencies: { extra: '1.0.0' } },
+    { optionalDependencies: { leaf: '3.0.0' } }, { peerDependencies: { leaf: '*' } }]) {
+    assert.throws(() => checkManifest('host', { ...raw, ...change }, root), /host/);
+    assert.throws(() => verifyTree(dir, lock, { ...raw, ...change }), /fixture/);
+  }
+  const catalog = { differences: [], manifests: {} };
+  const source = { ...lock, packages: { '': raw } };
+  const path = 'node_modules/leaf';
+  const child = { version: '2.0.0', license: 'MIT', integrity: 'sha512-' + Buffer.alloc(64, 5).toString('base64') };
+  const inspect = version => installedConsumerReport(version ? [{ path, ...child, version, installed: true }] : [],
+    source, version ? { [path]: { ...child, version } } : {}, 'linux-x64', catalog);
+  assert.equal(inspect().installed, 0);
+  assert.equal(inspect('2.0.0').installed, 1);
+  assert.throws(() => inspect('1.0.0'), /Exact dependency/);
+});
+
+test('A30 candidate requires the same project declarations as the reviewed source lock', () => {
+  const project = json('package.json');
+  for (const edit of [{ optionalDependencies: { impit: '0.0.0' } }, { peerDependencies: { missing: '*' } },
+    { peerDependenciesMeta: { impit: { optional: true } } }, { os: ['darwin'] }, { cpu: ['ia32'] },
+    { libc: ['musl'] }, { devDependencies: {} }]) {
+    assert.throws(() => checkoutCandidate(file => file === 'package.json' ?
+      Buffer.from(JSON.stringify({ ...project, ...edit })) : readFileSync(file)));
+  }
+});
+
+test('A30 checks the project platform and resolves its own optional and peer dependencies', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'collector-root-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = 'node_modules/boolbase';
+  const { source, packages } = reviewedPackages();
+  const child = { ...source.packages[path], name: 'boolbase' };
+  mkdirSync(join(dir, path), { recursive: true });
+  writeFileSync(join(dir, path, 'package.json'), JSON.stringify(child));
+  const checkout = fields => {
+    const project = { name: 'example', version: '1.0.0', license: 'MIT', dependencies: {}, devDependencies: {}, ...fields };
+    return verifyTree(dir, { name: project.name, version: project.version, lockfileVersion: 3,
+      packages: { '': project, [path]: child } }, project);
+  };
+  const cases = [
+    [{ peerDependencies: { missing: '*' } }, /Missing peer/],
+    [{ optionalDependencies: { boolbase: '99.0.0' } }, /Exact dependency/],
+    [{ peerDependencies: { boolbase: '^2.0.0' } }, /Dependency range/],
+    [{ os: ['!' + process.platform] }, /project platform/],
+  ];
+  const good = { peerDependencies: { boolbase: '^1.0.0', missing: '*' },
+    peerDependenciesMeta: { missing: { optional: true } }, optionalDependencies: { absent: '*' } };
+  assert.equal(checkout(good).length, 1);
+  for (const [fields, error] of cases) assert.throws(() => checkout(fields), error);
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    let inventory;
+    const deps = installation(platform, rows => { inventory = rows; });
+    const inspect = fields => {
+      const project = { ...source.packages[''], ...fields };
+      const lock = { ...source, packages: { ...source.packages, '': project } };
+      return installedConsumerReport(inventory, lock, packages, platform);
+    };
+    assert.deepEqual(inspect(good), deps);
+    for (const [fields, error] of cases.slice(0, 3)) assert.throws(() => inspect(fields), error);
+    for (const fields of [{ os: ['darwin'] }, { cpu: ['ia32'] }, { libc: ['musl'] }]) {
+      assert.throws(() => inspect(fields), /project platform/);
+    }
+    const nested = 'node_modules/' + source.name + '/' + path;
+    packages[nested] = child;
+    inventory.push({ ...inventory.find(row => row.path === path), path: nested });
+    assert.throws(() => inspect(good), /Private peer/);
+  }
 });
 
 test('A30 resolves peers beside or above the importer and checks the nearest version', () => {
@@ -62,6 +262,17 @@ test('A30 permits absent optional peers but validates present peers and exclusiv
   assert.throws(() => check(), /Missing peer/);
 });
 
+test('A30 applies exact build metadata pins to live and reviewed dependencies', () => {
+  for (const reviewed of [true, false]) for (const group of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+    for (const spec of ['1.0.0+build.7', '1.0.0-rc.1+linux-x64']) {
+      const check = version => checkRequiredChildren('node_modules/plugin', { [group]: { child: spec } },
+        () => ({ path: 'node_modules/child', version }), { reviewed });
+      check(spec);
+      for (const other of ['1.0.0', '1.0.0+build.8', '1.0.1']) assert.throws(() => check(other), /Exact dependency/);
+    }
+  }
+});
+
 test('A30 checks the nearest installed optional dependency and respects optional overrides', () => {
   const pin = { dependencies: { extra: '2.0.0' }, optionalDependencies: { extra: '^1.0.0' } };
   const check = version => checkRequiredChildren('parent', pin, () => version && { version }, { reviewed: true });
@@ -88,6 +299,10 @@ test('A30 matches npm platform exclusions, standalone any and unavailable libc',
   }
   for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
     const [os, cpu] = platform.split('-');
+    for (const bad of [null, [], [''], [null], 'linux']) {
+      assert.throws(() => appliesTo({ os: ['darwin'], cpu: bad }, platform), /Invalid platform selector/);
+      assert.throws(() => appliesTo({ cpu: ['ia32'], libc: bad }, platform), /Invalid platform selector/);
+    }
     assert.ok(appliesTo({ os: ['!darwin'], cpu: ['any'] }, platform));
     assert.ok(appliesTo({ os: ['any'], cpu: ['!ia32', cpu] }, platform));
     assert.ok(!appliesTo({ os: [os, '!' + os] }, platform));
@@ -97,6 +312,38 @@ test('A30 matches npm platform exclusions, standalone any and unavailable libc',
       assert.equal(appliesTo({ libc }, platform), os === 'linux');
     }
     assert.ok(!appliesTo({ libc: ['!glibc'] }, platform));
+  }
+});
+
+test('A30 rejects malformed declarations even on omitted unreviewed packages', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'collector-omitted-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const project = { name: 'project', version: '1.0.0', license: 'MIT', dependencies: {}, devDependencies: {} };
+  const path = 'node_modules/extra';
+  const pin = { version: '1.0.0', license: 'MIT', os: ['darwin'], optional: true,
+    resolved: 'https://registry.npmjs.org/extra/-/extra-1.0.0.tgz', integrity: 'sha512-' + Buffer.alloc(64, 22).toString('base64') };
+  const inspect = fields => verifyTree(dir, { lockfileVersion: 3, name: project.name, version: project.version,
+    packages: { '': project, [path]: { ...pin, ...fields } } }, project);
+  assert.equal(inspect({ peerDependenciesMeta: { addon: { optional: false } } })[0].installed, false);
+  const invalid = [
+    { dependencies: null }, { optionalDependencies: [] }, { peerDependencies: { addon: 42 } },
+    { dependencies: { addon: '' } }, { peerDependenciesMeta: { addon: null } },
+    { peerDependenciesMeta: { addon: { optional: 'false' } } }, { cpu: null }, { libc: [] },
+    { dependencies: { '': '*' } }, { optionalDependencies: { '-bad': '1.0.0' } },
+    { peerDependencies: { '@scope': '*' } }, { peerDependenciesMeta: { 'a/b': { optional: true } } },
+  ];
+  for (const fields of invalid) assert.throws(() => inspect(fields), /node_modules\/extra/);
+
+  const { source, packages } = reviewedPackages();
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    let inventory;
+    const deps = installation(platform, rows => {
+      rows.push(inspect({})[0]);
+      inventory = rows;
+    });
+    const live = fields => installedConsumerReport(inventory, source, { ...packages, [path]: { ...pin, ...fields } }, platform);
+    assert.deepEqual(live({}), deps);
+    for (const fields of invalid) assert.throws(() => live(fields), /node_modules\/extra/);
   }
 });
 
@@ -148,16 +395,13 @@ test('A30 requires a locked parent even for omitted packages at every depth', ()
 });
 
 test('native installs and replay agree on consumer platform and required imports', () => {
-  const source = json('package-lock.json');
-  const catalog = json('docs/evidence/v01-consumer-notices.json');
+  const { source, catalog, packages } = reviewedPackages();
   function replay(deps, platform) {
     const files=json('docs/evidence/v01-npm-notices.json').packages;
     for(const row of deps.differences)files[row.path]=catalog.packages[row.path];
     for(const path of [...deps.sourceOnly,...deps.omitted])delete files[path];
     return reviewConsumer(deps,platform,{platform,packages:files});
   }
-  const packages = { ...source.packages };
-  for (const pin of catalog.differences) packages[pin.path] = { ...pin, ...catalog.manifests[pin.path] };
   for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
     let inventory;
     const deps = installation(platform, rows => { inventory = rows; });
