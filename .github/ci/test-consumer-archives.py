@@ -10,20 +10,21 @@ import tarfile
 import tempfile
 
 
-def package(root, name, *, files=(), **fields):
-    raw = json.dumps(dict(name=name, version='1.0.0', license='MIT', **fields)).encode()
+def package(root, name, *, files=(), prefix='package', file_prefix=None, license_id='MIT', bom=False, **fields):
+    manifest = dict(name=name, version='1.0.0', license=license_id, **fields)
+    raw = json.dumps(manifest).encode('utf-8-sig' if bom else 'utf-8')
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode='w:gz') as archive:
-        entry = tarfile.TarInfo('package/package.json')
+        entry = tarfile.TarInfo(prefix + '/package.json')
         entry.size = len(raw)
         archive.addfile(entry, io.BytesIO(raw))
         for path in files:
-            entry = tarfile.TarInfo('package/' + path)
+            entry = tarfile.TarInfo((file_prefix or prefix) + '/' + path)
             entry.size = 1
             archive.addfile(entry, io.BytesIO(b'x'))
     digest = hashlib.sha512(buf.getvalue())
     (root / (digest.hexdigest() + '.tgz')).write_bytes(buf.getvalue())
-    return dict(version='1.0.0', license='MIT', **fields,
+    return dict(version='1.0.0', license=license_id, **fields,
                 resolved=f'https://registry.npmjs.org/{name}/-/{name.split("/")[-1]}-1.0.0.tgz',
                 integrity='sha512-' + base64.b64encode(digest.digest()).decode())
 
@@ -137,6 +138,10 @@ with tempfile.TemporaryDirectory() as directory:
         assert.throws(() => checkConsumerNoticeIndex(catalog));
     """], check=True, input=(root / 'scoped.json').read_bytes())
     check(omitted=[binary, descendant], options=['--platform', 'win32-x64'])
+    # Windows omits this Linux binary, but it must remain in the portable
+    # resolution even when every total and digest matches the Windows tree.
+    check(excluded=[binary, descendant], options=['--platform', 'win32-x64', '--output', 'invalid.json'],
+          error='native dependency: binary')
     check(omitted=[binary], options=['--platform', 'win32-x64'], error='consumer omissions')
     check(omitted=[binary, descendant], options=['--platform', 'win32-x64', '--output', 'invalid.json'],
           orphan=True, error='Missing consumer parent')
@@ -191,20 +196,57 @@ with tempfile.TemporaryDirectory() as directory:
 
     # Match noticesFor's ASCII case folding and UTF-16 filename order.
     names = ['docs/node_modules/NOTICE', '\U0001f600/LICENSE', '\ue000/NOTICE']
-    files = [*reversed(names), 'L\u0130CENSE', 'node_modules/nested/LICENSE']
+    files = [*reversed(names), 'L\u0130CENSE', 'node_modules/nested/LICENSE', 'LICENSE\n']
     packages = {'': lock['packages'][''], loader: package(root, 'loader', files=files)}
     lock['packages'] = packages
     (root / 'package-lock.json').write_text(json.dumps(lock))
     subprocess.run([*command, '--output', 'unicode.json'], cwd=root, check=True)
     notes = json.loads((root / 'unicode.json').read_bytes())['packages'][loader]
     assert [row['name'] for row in notes] == names
-    for path, pin in [(loader, dict(packages[loader], name='other')), (loader, dict(packages[loader], optional='false')),
-                      ('node_modules/missing/' + loader, packages[loader])]:
-        invalid = dict(lock, packages={'': packages[''], path: pin})
-        (root / 'package-lock.json').write_text(json.dumps(invalid))
-        result = subprocess.run([*command, '--output', 'invalid.json'], cwd=root, capture_output=True)
-        assert result.returncode and not (root / 'invalid.json').exists(), result
-    packages[loader] = package(root, 'loader', optionalDependencies={'-bad': '*'})
-    (root / 'package-lock.json').write_text(json.dumps(lock))
-    result = subprocess.run([*command, '--output', 'invalid.json'], cwd=root, capture_output=True, text=True)
-    assert result.returncode and 'optionalDependencies' in result.stderr and not (root / 'invalid.json').exists()
+
+    # npm pack uses package/ even for @types. Older archives use the leaf.
+    types = 'node_modules/@types/fixture'
+    for prefix in ('package', 'fixture'):
+        pin = package(root, '@types/fixture', prefix=prefix, files=['LICENSE'], bom=prefix == 'fixture',
+                      peerDependenciesMeta={'peer': {'weights': [0.125, 1e-7, 9007199254740992]}})
+        (root / 'package-lock.json').write_text(json.dumps(dict(lock, packages={'': {}, types: pin})))
+        output = f'types-{prefix}.json'
+        subprocess.run([*command, '--output', output], cwd=root, check=True)
+        assert json.loads((root / output).read_bytes())['packages'][types] == [
+            {'name': 'LICENSE', 'sha256': hashlib.sha256(b'x').hexdigest()}]
+
+    def reject_pin(path, pin, error):
+        invalid = {path: pin}
+        invalid.setdefault('', {})
+        (root / 'package-lock.json').write_text(json.dumps(dict(lock, packages=invalid)))
+        result = subprocess.run([*command, '--output', 'invalid.json'], cwd=root, capture_output=True, text=True)
+        assert result.returncode and error in result.stderr and not (root / 'invalid.json').exists(), result
+
+    for prefix, other in [('package', 'fixture'), ('fixture', 'package'), ('unrelated', 'unrelated')]:
+        reject_pin(types, package(root, '@types/fixture', prefix=prefix, file_prefix=other, files=['LICENSE']),
+                   '@types/fixture')
+    reject_pin(loader, package(root, 'loader', prefix='loader'), 'loader')
+    for invalid in ('', ' \ufeff\t', None, 1, ['MIT']):
+        reject_pin(loader, package(root, 'loader', license_id=invalid), 'invalid license')
+    reject_pin('', {'dependencies': {'-bad': '1.0.0'}}, 'dependencies')
+
+    # Only third-party manifests may include the optional byte order mark.
+    lock_file = root / 'package-lock.json'
+    lock_file.write_text(json.dumps(dict(lock, packages=packages)), encoding='utf-8-sig')
+    result = subprocess.run([*command, '--output', 'invalid.json'], cwd=root, capture_output=True)
+    assert result.returncode and b'BOM' in result.stderr and not (root / 'invalid.json').exists(), result
+
+    # The lock and the raw manifest must each be readable without rounding.
+    for value in (float('nan'), float('inf'), -float('inf'), 9007199254740993):
+        pin = package(root, 'loader', peerDependenciesMeta={'peer': {'weight': value}})
+        pin.pop('peerDependenciesMeta')
+        reject_pin(loader, pin, 'Invalid JSON number')
+        reject_pin(loader, dict(packages[loader], extra=value), 'Invalid JSON number')
+    # Python considers 1 == True even inside nested declaration metadata.
+    pin = package(root, 'loader', peerDependenciesMeta={'peer': {'flags': [True]}})
+    pin['peerDependenciesMeta']['peer']['flags'] = [1]
+    reject_pin(loader, pin, 'source manifest mismatch')
+    reject_pin(loader, dict(packages[loader], name='other'), 'source lock metadata')
+    reject_pin(loader, dict(packages[loader], optional='false'), 'source lock metadata')
+    reject_pin('node_modules/missing/' + loader, packages[loader], 'missing locked parent')
+    reject_pin(loader, package(root, 'loader', optionalDependencies={'-bad': '*'}), 'optionalDependencies')

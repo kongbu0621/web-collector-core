@@ -213,7 +213,15 @@ export function appliesTo(pin, platform) {
 
 // An omitted package has no on-disk manifest to compare. Its lock fields
 // still follow the same shape as resolution_fields in review-archives.py.
-export function checkDeclarations(path, pin) {
+export function checkDeclarations(path, pin, { projected = false } = {}) {
+  // review-archives.py emits only resolution_fields in the shared index.
+  // Misspelled keys there must not silently erase a required import.
+  if (projected) {
+    assert.ok(record(pin), path);
+    for (const key of Object.keys(pin)) {
+      assert.ok(declarationKeys.includes(key) || selectorKeys.includes(key), path + ' unexpected field ' + key);
+    }
+  }
   for (const key of declarationKeys) {
     if (pin[key] === undefined) continue;
     assert.ok(record(pin[key]), path + ' ' + key);
@@ -235,6 +243,49 @@ export function checkManifest(path, observed, expected) {
     assert.deepEqual(declarations(observed, key), declarations(expected, key), path + ' ' + key);
   }
   for (const key of selectorKeys) assert.deepEqual(observed[key], expected[key], path + ' ' + key);
+}
+
+export function checkArchiveIdentity(path, pin) {
+  const name = packageName(path);
+  const { version, license, integrity } = pin;
+  if (Object.hasOwn(pin, 'name')) assert.equal(pin.name, name, 'Inconsistent metadata for locked tarball: ' + path);
+  assert.ok(nonempty(version) && nonempty(license), path);
+  assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/, path);
+  assert.equal('sha512-' + Buffer.from(integrity.slice(7), 'base64').toString('base64'), integrity, path);
+  return name;
+}
+
+// Paths can have different install flags, but the same bytes must describe
+// the same package. Check every copy before pruning or relocating entries.
+export function registerArchive(known, path, pin, manifest = pin) {
+  const { version, license, integrity } = pin;
+  const name = checkArchiveIdentity(path, pin);
+  const previous = known.get(integrity);
+  const message = 'Inconsistent metadata for locked tarball: ' + path;
+  if (manifest !== pin) {
+    assert.ok(record(manifest), message);
+    for (const [key, value] of Object.entries({ name, version, license, integrity })) {
+      if (Object.hasOwn(manifest, key)) assert.equal(manifest[key], value, message);
+    }
+  }
+  if (previous) {
+    assert.ok(previous.name === name && previous.version === version && previous.license === license, message);
+    checkManifest(path, manifest, previous);
+  } else {
+    checkDeclarations(path, manifest);
+    known.set(integrity, { ...manifest, name, version, license, integrity });
+  }
+  return name;
+}
+
+export function reviewedArchives(lock, { differences, manifests }) {
+  assert.deepEqual(Object.keys(manifests).sort(), differences.map(d => d.path).sort());
+  const known = new Map();
+  for (const [path, pin] of Object.entries(lock.packages)) {
+    if (path) registerArchive(known, path, pin);
+  }
+  for (const pin of differences) registerArchive(known, pin.path, pin, manifests[pin.path]);
+  return known;
 }
 
 export function verifyTree(directory, lock, project, tarball) {
@@ -283,16 +334,12 @@ export function verifyTree(directory, lock, project, tarball) {
   const inventory = [];
   for (const [path, pin] of Object.entries(packages)) {
     if (!path || path === root) continue;
-    const name = packageName(path);
+    const name = checkArchiveIdentity(path, pin);
     const parent = parentPackage(path);
     assert.ok(!parent || Object.hasOwn(packages, parent), 'Missing locked parent: ' + parent);
     const { version, license, integrity } = pin;
-    if (Object.hasOwn(pin, 'name')) assert.equal(pin.name, name, path);
     if (Object.hasOwn(pin, 'optional')) assert.equal(typeof pin.optional, 'boolean', path);
-    assert.ok(nonempty(version) && nonempty(license), path);
     assert.equal(new URL(pin.resolved).protocol, 'https:', path);
-    assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/, path);
-    assert.equal('sha512-' + Buffer.from(integrity.slice(7), 'base64').toString('base64'), integrity, path);
     if (installed.has(path)) {
       const local = json(join(directory, path, 'package.json'));
       assert.equal(local.name, name, path);
@@ -309,28 +356,37 @@ export function verifyTree(directory, lock, project, tarball) {
   return inventory;
 }
 
-export function consumerReport(inventory, source) {
-  // Hash the same field order as review-archives.py, independent of how
-  // the caller constructed each row. Never silently drop additional fields.
-  const paths = new Set();
-  const sorted = inventory.map(row => {
-    const { path, version, license, integrity, installed } = row;
-    assert.deepEqual(Object.keys(row).sort(), ['installed', 'integrity', 'license', 'path', 'version'], 'Invalid consumer row');
-    assert.equal(typeof installed, 'boolean', 'Invalid consumer row');
-    assert.ok(!paths.has(path), 'Duplicate consumer path: ' + path);
-    paths.add(path);
-    return { path, version, license, integrity, installed };
-  }).sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+const byPath = (a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+
+// Both the portable catalogue and a host's installation receipt describe
+// this same change to the source lock, independent of platform omissions.
+export function consumerDelta(pins, source) {
   const differences = [];
-  for (const { path, version, license, integrity } of sorted) {
+  for (const [path, { version, license, integrity }] of pins) {
     const pin = source.packages[path];
     if (!pin || pin.version !== version || pin.license !== license || pin.integrity !== integrity)
       differences.push({ path, sourceVersion: pin?.version ?? null, version, license, integrity });
   }
-  const sourceOnly = Object.keys(source.packages).filter(path => path && !paths.has(path)).sort();
+  const sourceOnly = Object.keys(source.packages).filter(path => path && !pins.has(path)).sort();
+  return { differences: differences.sort(byPath), sourceOnly };
+}
+
+export function consumerReport(inventory, source) {
+  // Hash the same field order as review-archives.py, independent of how
+  // the caller constructed each row. Never silently drop additional fields.
+  assert.ok(Array.isArray(inventory), 'Invalid consumer inventory');
+  const pins = new Map();
+  for (const row of inventory) {
+    const { path, version, license, integrity, installed } = row;
+    assert.deepEqual(Object.keys(row).sort(), ['installed', 'integrity', 'license', 'path', 'version'], 'Invalid consumer row');
+    assert.equal(typeof installed, 'boolean', 'Invalid consumer row');
+    assert.ok(!pins.has(path), 'Duplicate consumer path: ' + path);
+    pins.set(path, { path, version, license, integrity, installed });
+  }
+  const sorted = [...pins.values()].sort(byPath);
   const omitted = sorted.filter(row => !row.installed).map(row => row.path);
   return { locked: sorted.length, installed: sorted.length - omitted.length, omitted,
-    sha256: digest('sha256', JSON.stringify(sorted)).toString('hex'), differences, sourceOnly };
+    sha256: digest('sha256', JSON.stringify(sorted)).toString('hex'), ...consumerDelta(pins, source) };
 }
 
 // This project's "files" entries are literal paths. Only the dependency
@@ -370,13 +426,11 @@ export function inspectConsumer(directory, lock, project, tarball, source, check
   catalog = json(join(checkout, 'docs/evidence/v01-consumer-notices.json'))) {
   const inventory = verifyTree(directory, lock, project, tarball);
   checkInstalledProject(checkout, join(directory, 'node_modules', project.name), project);
-  const known = new Map(Object.values(source.packages).map(pin => [pin.integrity, pin]));
-  for (const row of catalog.differences) known.set(row.integrity, catalog.manifests[row.path]);
+  const known = reviewedArchives(source, catalog);
   const consumerNotices = { platform: process.platform + '-' + process.arch, packages: {} };
   const copies = new Map();
   for (const { path, version, installed, integrity } of inventory) {
-    if (known.has(integrity)) checkManifest(path, lock.packages[path], known.get(integrity));
-    const name = packageName(path);
+    const name = registerArchive(known, path, lock.packages[path]);
     const filename = name.split('/').at(-1) + '-' + version + '.tgz';
     assert.equal(lock.packages[path].resolved, 'https://registry.npmjs.org/' + name + '/-/' + filename,
       'Unexpected registry source: ' + path);

@@ -369,7 +369,7 @@ function installedFixture(t) {
   writeFileSync(join(dir, path, 'package.json'), JSON.stringify(leaf));
   const file = join(dir, path, 'doc/LICENSE.md');
   writeFileSync(file, 'abc');
-  const packages = {}, catalog = { differences: [] };
+  const packages = {}, catalog = { differences: [], manifests: {} };
   const check = (base = dir) => inspectConsumer(base, lock, pkg, tar, { packages }, source, catalog);
   return { check, dir, root: join(dir, root), path, file, leaf, packages, catalog, lock };
 }
@@ -415,12 +415,16 @@ test('Known archive metadata follows nested copies and omitted packages even if 
   delete lock.packages[moved];
   delete packages[moved];
   catalog.manifests = { [moved]: {} };
-  catalog.differences.push({ path: moved, integrity: leaf.integrity });
+  catalog.differences.push({ path: moved, integrity: leaf.integrity, version: leaf.version, license: leaf.license });
   leaf.os = ['linux'];
   save();
   assert.throws(check, new RegExp(path + ' os'));
   catalog.manifests = { [moved]: { os: ['linux'] } };
   check();
+  // The catalogue and disk agree, but neither can replace the source
+  // declaration for the same bytes under another path.
+  packages[path] = { ...leaf, os: ['win32'] };
+  assert.throws(check, /leaf os/);
 });
 
 test('Consumer installation compares the complete project file set and bytes at every inspection', t => {
@@ -469,6 +473,9 @@ test('A30 compares repeated archive notices on disk before issuing the installat
   writeFileSync(file, 'abc');
   const { packages } = check().consumerNotices;
   assert.deepEqual(packages[copy], packages[path]);
+  lock.packages[copy].optionalDependencies = { other: '*' };
+  writeFileSync(join(dir, copy, 'package.json'), JSON.stringify(lock.packages[copy]));
+  assert.throws(check, /leaf optionalDependencies/);
 });
 
 test('Consumer installation reads nested notices from disk and verifies the registry before reporting', t => {

@@ -8,7 +8,7 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } f
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
-import { consumerInventory, consumerPins, consumerPlatforms, platformOmissions, resolutionContext,
+import { consumerInventory, consumerPins, consumerPlatforms, platformOmissions,
   verifyResolution } from '../../scripts/consumer-resolution.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
@@ -155,20 +155,15 @@ export function checkInventory(r) {
   assert.equal(r.installed, r.packages.filter(p => p.installed).length);
 }
 
-export function checkResolution(deps, platform, context = consumerCatalog()) {
+export function checkResolution(deps, platform, context = readConsumerCatalog()) {
   return verifyResolution(deps, platform, context);
 }
 
 const consumerNotices = 'docs/evidence/v01-consumer-notices.json';
 
-function consumerCatalog() {
-  const context = readConsumerCatalog();
-  return { ...context, ...resolutionContext(context.lock, context.catalog) };
-}
-
 // A new resolution blocks release. Retain its delta so the summary can
 // independently reconstruct the tree and verify the diagnostic counts.
-function reviewResolution(deps, platform, context = consumerCatalog()) {
+function reviewResolution(deps, platform, context = readConsumerCatalog()) {
   assert.ok(consumerPlatforms.includes(platform));
   const directDependencies = checkResolution(deps, platform, context);
   const { catalog, checkedAgainst } = context;
@@ -184,7 +179,7 @@ export function reviewConsumer(deps, platform, observed, previous = new Map()) {
   assert.equal(observed?.platform, platform, 'Consumer notice platform');
   assert.deepEqual(Object.keys(observed).sort(), ['packages', 'platform']);
   const notices = observed.packages;
-  const context = consumerCatalog();
+  const context = readConsumerCatalog();
   const { review } = reviewResolution(deps, platform, context);
   const rows = consumerInventory(deps, context.lock);
   const known = noticesByIntegrity(context);
@@ -210,7 +205,7 @@ function checkConsumerReviews(checks) {
   }
   const jobs = checks.filter(c => c.status === 'PASS' && ['consumer', 'browsers', 'windows'].includes(c.id));
   if (!jobs.length) return;
-  const context = consumerCatalog();
+  const context = readConsumerCatalog();
   const { catalog, lock, checkedAgainst, known } = context;
   const approved = consumerPins(catalog, lock);
   const filesByIntegrity = noticesByIntegrity(context);

@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { checkManifest, checkRequiredChildren, consumerReport, json, verifyTree } from '../../scripts/dependency-inventory.mjs';
-import { appliesTo, installedConsumerReport, platformOmissions } from '../../scripts/consumer-resolution.mjs';
-import { installation } from './consumer-fixture.mjs';
+import { checkConsumerNoticeIndex } from '../../scripts/dependency-notices.mjs';
+import { appliesTo, checkPortableResolution, consumerPins, consumerPlatforms, installedConsumerReport, platformOmissions,
+  resolutionContext } from '../../scripts/consumer-resolution.mjs';
+import { changeMinimatch, installation } from './consumer-fixture.mjs';
 import { checkResolution, reviewConsumer } from './report.mjs';
 import { checkoutCandidate } from './candidate.mjs';
 
@@ -56,6 +58,7 @@ test('A30 preserves scoped names containing node_modules in live and relocated p
 
 test('A30 hashes canonical consumer rows and rejects ambiguous inventories', () => {
   const { source, packages } = reviewedPackages();
+  assert.throws(() => consumerReport('', source), /Invalid consumer inventory/);
   for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
     let inventory;
     const deps = installation(platform, rows => { inventory = rows; });
@@ -67,6 +70,233 @@ test('A30 hashes canonical consumer rows and rejects ambiguous inventories', () 
     for (const row of [{ ...first, extra: 1 }, { ...first, installed: 1 }, { ...first, installed: undefined }]) {
       assert.throws(() => consumerReport([row, ...rest], source), /Invalid consumer row/);
     }
+  }
+});
+
+test('A30 requires the same canonical delta in portable catalogues and installation receipts', () => {
+  const { source, catalog } = reviewedPackages();
+  const context = resolutionContext(source, catalog);
+  const receipt = installation('linux-x64');
+  const path = 'node_modules/impit';
+  const { version, license, integrity } = source.packages[path];
+  const unchanged = { path, sourceVersion: version, version, license, integrity };
+  for (const edit of [
+    c => c.sourceOnly.push('node_modules/absent'), c => c.sourceOnly.push(c.sourceOnly[0]),
+    c => c.sourceOnly.unshift(c.differences[0].path), c => { c.sourceOnly = c.sourceOnly[0]; },
+    c => { delete c.differences[0].sourceVersion; }, c => { c.differences[0].sourceVersion = null; },
+    c => { c.differences[0].extra = true; }, c => c.differences.reverse(),
+    c => c.differences.push(c.differences[0]), c => c.differences.push(unchanged),
+  ]) {
+    const edited = structuredClone(catalog);
+    edit(edited);
+    assert.throws(() => checkPortableResolution(edited, context), /consumer delta/, String(edit));
+    assert.throws(() => consumerPins(edited, source), /consumer delta/, String(edit));
+    const { sourceOnly, differences } = edited;
+    assert.throws(() => checkResolution({ ...receipt, sourceOnly, differences }, 'linux-x64', context),
+      /consumer delta/, String(edit));
+  }
+  // A new archive can be reported for review but has no portable manifest yet.
+  const drift = installation('linux-x64', changeMinimatch);
+  assert.equal(checkResolution(drift, 'linux-x64', context), 12);
+  assert.throws(() => checkPortableResolution(drift, context), /Missing reviewed archive/);
+});
+
+test('A30 keeps platform-specific receipt fields out of the shared notice index', () => {
+  const { catalog } = reviewedPackages();
+  const empty = { ...catalog, sourceOnly: [], differences: [], packages: {}, manifests: {} };
+  checkConsumerNoticeIndex(catalog);
+  checkConsumerNoticeIndex(empty);
+  for (const extra of [{ omitted: [] }, { installed: 0 }, { packages: [] }, { manifests: [] }])
+    assert.throws(() => checkConsumerNoticeIndex({ ...empty, ...extra }));
+  const path = 'node_modules/minimatch';
+  const { dependencies } = catalog.manifests[path];
+  assert.ok(dependencies);
+  for (const fields of [null, [], { dependences: dependencies }, { dependencies, installed: true },
+    { dependencies: { child: null } }, { cpu: 'arm64' }]) {
+    catalog.manifests[path] = fields;
+    assert.throws(() => checkConsumerNoticeIndex(catalog), /minimatch/);
+  }
+});
+
+test('A30 checks portable catalogues for missing and relocated binaries on every target', () => {
+  const { source, catalog } = reviewedPackages();
+  const context = resolutionContext(source, catalog);
+  checkPortableResolution(catalog, context);
+  for (const loader of ['impit', '@crawlee/fs-storage-native']) {
+    const parent = 'node_modules/' + loader;
+    for (const name of Object.keys(source.packages[parent].optionalDependencies)) {
+      const path = 'node_modules/' + name;
+      const pin = source.packages[path];
+      // An incompatible host cannot detect the removal from its installed files.
+      const host = consumerPlatforms.find(platform => !appliesTo(pin, platform));
+      const missing = installation(host, rows => {
+        const index = rows.findIndex(r => r.path === path);
+        assert.equal(rows[index].installed, false);
+        rows.splice(index, 1);
+      });
+      assert.equal(checkResolution(missing, host, context), 12);
+      if (consumerPlatforms.some(platform => appliesTo(pin, platform))) {
+        assert.throws(() => checkPortableResolution(missing, context), /native dependency/);
+        const relocated = installation(host, rows => {
+          rows.find(r => r.path === path).path = parent + '/' + path;
+        });
+        checkPortableResolution(relocated, context);
+      } else {
+        checkPortableResolution(missing, context);
+      }
+    }
+  }
+});
+
+function pin(version, byte, fields = {}) {
+  return { version, license: 'MIT', integrity: 'sha512-' + Buffer.alloc(64, byte).toString('base64'), ...fields };
+}
+
+test('A30 binds every copy of an archive before filtering source paths or projecting platforms', () => {
+  const top = 'node_modules/leaf', nested = 'node_modules/host/' + top;
+  const original = pin('1.0.0', 1, { optionalDependencies: { addon: '*' } });
+  // npm can drop the overridden entry. Install flags belong to the path.
+  const equivalent = { ...original, name: 'leaf', optional: true, dev: true,
+    dependencies: { addon: '1.0.0' }, peerDependencies: {} };
+  function index(entries, count) {
+    const source = { packages: { '': {}, ...Object.fromEntries(entries.slice(0, count)) } };
+    const delta = entries.slice(count);
+    const differences = delta.map(([path, { version, license, integrity }]) => ({ path, version, license, integrity }));
+    const manifests = Object.fromEntries(delta);
+    return resolutionContext(source, { differences, manifests, sourceOnly: entries.slice(0, count).map(([path]) => path) });
+  }
+  for (const count of [0, 1, 2]) {
+    for (const reverse of [false, true]) {
+      const check = change => {
+        const entries = [[top, original], [nested, { ...equivalent, ...change }]];
+        return index(reverse ? entries.reverse() : entries, count);
+      };
+      assert.equal(check({}).known.size, 1);
+      for (const [key, value] of Object.entries({
+        os: ['darwin'], cpu: ['ia32'], libc: ['musl'], dependencies: { other: '*' },
+        optionalDependencies: {}, peerDependencies: { addon: '*' }, peerDependenciesMeta: { addon: { optional: true } },
+      })) assert.throws(() => check({ [key]: value }), new RegExp('leaf ' + key));
+      for (const change of [{ name: 'other' }, { version: '2.0.0' }, { license: 'ISC' }])
+        assert.throws(() => check(change), /Inconsistent metadata/);
+    }
+  }
+});
+
+test('A30 validates the identity of source-only archives and explicit catalogue metadata', () => {
+  const path = 'node_modules/leaf', leaf = pin('1.0.0', 1);
+  for (const integrity of ['sha512-invalid', leaf.integrity.slice(0, -3) + 'B==']) {
+    const source = { packages: { '': {}, [path]: { ...leaf, integrity } } };
+    assert.throws(() => resolutionContext(source, { differences: [], manifests: {}, sourceOnly: [path] }), /leaf/);
+  }
+  const check = fields => resolutionContext({ packages: { '': {} } },
+    { differences: [{ path, ...leaf }], manifests: { [path]: fields } });
+  for (const fields of [{}, { name: 'leaf', ...leaf }]) assert.equal(check(fields).known.size, 1);
+  for (const change of [{ name: 'other' }, { version: '2.0.0' }, { license: 'ISC' }, { integrity: pin('1.0.0', 2).integrity }])
+    assert.throws(() => check(change), /Inconsistent metadata/);
+});
+
+test('A30 compares the live lock identity with the receipt even for omitted copies', () => {
+  const path = 'node_modules/leaf';
+  const leaf = pin('1.0.0', 1);
+  const source = { name: 'app', packages: { '': {}, [path]: { ...leaf, os: ['darwin'], optional: true } } };
+  const rows = [{ path, ...leaf, installed: false }];
+  const live = change => installedConsumerReport(rows, source, { [path]: { ...source.packages[path], ...change } },
+    'linux-x64', { differences: [], manifests: {} });
+  assert.deepEqual(live({ name: 'leaf' }).omitted, [path]);
+  for (const change of [{ name: 'other' }, { license: 'ISC' }, { version: '2.0.0' }])
+    assert.throws(() => live(change), /Inconsistent metadata/);
+});
+
+function checkLoaderTree(source, packages, platform, error) {
+  const rows = Object.entries(packages).map(([path, entry]) => ({
+    path, version: entry.version, license: entry.license, integrity: entry.integrity,
+    installed: appliesTo(entry, platform),
+  }));
+  const deps = consumerReport(rows, source);
+  const manifests = Object.fromEntries(deps.differences.map(d => [d.path, packages[d.path]]));
+  const context = resolutionContext(source, { differences: deps.differences, manifests });
+  const checks = [
+    () => installedConsumerReport(rows, source, packages, platform, { differences: [], manifests: {} }),
+    () => checkResolution(deps, platform, context),
+    () => checkPortableResolution(deps, context),
+  ];
+  for (const verify of checks) {
+    if (error) assert.throws(verify, error);
+    else assert.doesNotThrow(verify);
+  }
+}
+
+test('A30 still requires the native binary when a transitive loader changes version', () => {
+  const parent = 'node_modules/parent', loader = 'node_modules/loader', binary = 'node_modules/binary';
+  const old = pin('1.0.0', 3, { os: ['linux'], cpu: ['arm64'] });
+  const arm = pin('1.1.0', 4, { os: ['linux'], cpu: ['arm64'] });
+  const nested = parent + '/' + loader;
+  for (const [previous, child, path] of [[loader, binary, loader], [loader, binary, nested],
+    [loader, loader + '/' + binary, loader], [nested, nested + '/' + binary, loader]]) {
+    const source = { name: 'app', packages: {
+      '': { dependencies: { parent: '1.0.0' } },
+      [parent]: pin('1.0.0', 1, { dependencies: { loader: '^1.0.0' } }),
+      [previous]: pin('1.0.0', 2, { optionalDependencies: { binary: '1.0.0' } }),
+      [child]: old,
+    } };
+    const check = (spec, binaries, error) => {
+      const next = pin('1.1.0', 5, { optionalDependencies: spec ? { binary: spec } : {} });
+      const packages = { [parent]: source.packages[parent], [path]: next, ...binaries };
+      checkLoaderTree(source, packages, 'linux-arm64', error);
+    };
+    for (const spec of ['1.1.0', '^1.1.0']) {
+      check(spec, { [binary]: arm });
+      check(spec, { [path + '/' + binary]: arm });
+      check(spec, {}, /native dependency/);
+      check(spec, { [binary]: { ...arm, cpu: ['ia32'] } }, /native dependency/);
+      check(spec, { [binary]: arm, [path + '/' + binary]: old },
+        /Exact dependency|Dependency range/);
+    }
+    check(null, { [binary]: arm }, /native dependency/);
+  }
+});
+
+test('A30 follows distinct native loaders through relocation, upgrades and cyclic shared imports', () => {
+  const a = 'node_modules/a', b = 'node_modules/b', loader = 'node_modules/loader';
+  const parents = {
+    [a]: pin('1.0.0', 1, { dependencies: { loader: '*' } }),
+    [b]: pin('1.0.0', 2, { dependencies: { loader: '*' } }),
+  };
+  const left = pin('1.0.0', 3, { dependencies: { a: '*' }, optionalDependencies: { arm: '1.0.0' } });
+  const right = pin('2.0.0', 4, { optionalDependencies: { win: '2.0.0' } });
+  const arm = pin('1.0.0', 5, { os: ['linux'], cpu: ['arm64'] });
+  const win = pin('2.0.0', 6, { os: ['win32'], cpu: ['x64'] });
+  const root = { dependencies: { a: '1.0.0', b: '1.0.0' } };
+  // The old top-level copy has different requirements from its replacement.
+  for (const first of [loader, a + '/' + loader]) {
+    const second = b + '/' + loader;
+    const source = { name: 'app', packages: { '': root, ...parents,
+      [first]: left, [first + '/node_modules/arm']: arm,
+      [second]: right, [second + '/node_modules/win']: win,
+    } };
+    // Both ranges also allow the same, already reviewed archive.
+    checkLoaderTree(source, { ...parents, [loader]: right, 'node_modules/win': win }, 'win32-x64');
+    for (const active of [right, pin('2.1.0', 7, { optionalDependencies: { win: '^2.0.0' } })]) {
+      const packages = { ...parents, [a + '/' + loader]: left, [a + '/' + loader + '/node_modules/arm']: arm,
+        [loader]: active, 'node_modules/win': win };
+      checkLoaderTree(source, packages, 'win32-x64');
+      delete packages['node_modules/win'];
+      checkLoaderTree(source, packages, 'win32-x64', /native dependency: win/);
+    }
+  }
+  // Both importers now share one upgraded loader. Its back edge must not
+  // cause a loop or hide the second source branch.
+  const source = { name: 'app', packages: { '': root, ...parents,
+    [a + '/' + loader]: left, [a + '/' + loader + '/node_modules/arm']: arm,
+    [b + '/' + loader]: right, [b + '/' + loader + '/node_modules/win']: win,
+  } };
+  const shared = pin('3.0.0', 8, { dependencies: { a: '*' }, optionalDependencies: { arm: '1.0.0', win: '2.0.0' } });
+  const merged = { ...parents, [loader]: shared, 'node_modules/arm': arm, 'node_modules/win': win };
+  checkLoaderTree(source, merged, 'linux-arm64');
+  for (const [name, platform] of [['arm', 'linux-arm64'], ['win', 'win32-x64']]) {
+    const missing = { ...merged };
+    delete missing['node_modules/' + name];
+    checkLoaderTree(source, missing, platform, /native dependency/);
   }
 });
 
