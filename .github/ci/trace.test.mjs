@@ -86,6 +86,43 @@ test('G12 binds full matrix IDs, criteria and implementation labels to the forma
       ['| A01 |', '  |  A01 | F01 | extra |\n| A01 |'],
       ['| A29 |', '| A29 | F12,F13,F17 | extra |'],
     ]) assert.throws(edit(file, from, to), file + ' ' + from);
+    for (const id of ['F01', 'A01']) {
+      const block = readFileSync(file, 'utf8').match(/(?:^\|[^\n]+\n)+/gm).find(body => body.includes('\n| ' + id + ' '));
+      // A bare CR splits the row in the rendered document, even when
+      // trimming each cell of a single LF-delimited line would hide it.
+      assert.throws(edit(file, block, block.replace(' | ', '\r| ')), /header/i);
+      assert.throws(edit(file, block, block.replace('\n| ' + id, '\n|\r' + id)));
+      for (const hidden of [block.replace(/^\|/gm, '    |'), block.replace(/^\|/gm, '\t|'),
+        ...['    ', '\t', '\u00a0'].map(indent => block.replace('\n| ---', '\n' + indent + '| ---')),
+        ...['\u00a0', '\u3000', '\ufeff'].map(space => block.replace('| ---', '|' + space + '---')),
+        '<details>\n<summary>示例</summary>\n' + block + '\n</details>\n',
+        '  <DIV class="sample">\n' + block + '\n</DIV>\n',
+        ...['<article>示例', '<table>', '</aside>', '<span class="note">', '<x-card hidden>',
+          '<?doc', '<![CDATA[', '<!DOCTYPE'].map(tag => tag + '\n' + block),
+        '<!--\n' + block + '-->\n', '<pre>\n' + block + '</pre>\n',
+        '```md\n' + block + '```\n', '~~~~\n~~~\n' + block + '~~~~\n']) {
+        assert.throws(edit(file, block, hidden), /matrix header/, file + ' ' + id);
+      }
+      const visible = (file === matrix ? '<!-- comment -->\n\n~~~md\n<!--\n~~~~\n\n' : '') + block.replace(/^\|/gm, '   |');
+      assert.deepEqual(edit(file, block, visible)().acceptance, link(index).acceptance);
+      // A row with no pipes still extends the table with empty trailing cells.
+      for (const extra of ['A31 多出的行', '  重复记录', '  | A31 |']) {
+        assert.throws(edit(file, block, block + extra + '\n'), /Extra matrix row/);
+      }
+      if (file === matrix) {
+        const nested = '<details>\n<summary>表格</summary>\n\n' + block.replace('| ---', '|\t---') + '\n</details>\n';
+        assert.deepEqual(edit(file, block, nested)().acceptance, link(index).acceptance);
+        for (const text of ['<span>参考</span>', '说明\n<span>', '<article-demo>说明', '<![CDATA[说明]]>']) {
+          assert.deepEqual(edit(file, block, text + '\n' + block)().acceptance, link(index).acceptance);
+        }
+        const example = '| ' + id + ' | 示例 |';
+        for (const after of ['## 说明', '> 注意', '- 提示', '\n    ' + example, '\n\t' + example,
+          '\n' + '```md\n' + example + '\n```']) {
+          const changed = (block + after + '\n').replaceAll('\n', '\r\n');
+          assert.deepEqual(edit(file, block, changed)().acceptance, link(index).acceptance);
+        }
+      }
+    }
   }
   assert.throws(edit(matrix, '../src/index.ts', '../src/core/collect.ts'));
   assert.throws(edit(matrix, '[index](../src/index.ts)', '[foreign](../src/index.ts)'));
@@ -112,6 +149,28 @@ test('G12 preserves the referenced criteria and supplementary acceptance require
   }
   const padded = original.replace('| A01 |', '|A01|').replaceAll('\n', '\r\n');
   assert.deepEqual(check(padded).acceptance, check(original).acceptance);
+  for (const prefix of ['### 6.4', '## 7.', '## 9.', '## 10.', '## 13.', '## 14.']) {
+    for (const heading of [prefix.replace(' ', '  ') + ' 重复', prefix.replace(' ', '\t') + '\t重复', prefix]) {
+      assert.throws(() => check(original + '\n\n' + heading + '\n'), /duplicate reviewed section/i);
+    }
+    // A non-breaking space before the hash turns the line into ordinary text.
+    assert.deepEqual(check(original + '\n\n\u00a0' + prefix + ' 正文\n').acceptance, check(original).acceptance);
+  }
+  for (const label of ['对象', 'status']) {
+    const table = original.match(/(?:^\|[^\n]+\n)+/gm).find(block => block.startsWith('| ' + label + ' |'));
+    assert.deepEqual(check(original.replace(table, table.replace(/^\|/gm, '   |'))).acceptance, check(original).acceptance);
+    assert.throws(() => check(original.replace(table, table + '\ufeff')), /reviewed section/i);
+    for (const hidden of [table.replace(/^\|/gm, '    |'), table.replace('\n| ---', '\n\t| ---'),
+      table.replace('| ---', '|\u3000---'), table.replace('--- |', '---\u00a0|')])
+      assert.throws(() => check(original.replace(table, hidden)), /reviewed section/i);
+  }
+  for (const [start, end] of [['### 6.4 ', '## 7. '], ['## 9. ', '## 10. ']]) {
+    for (const [open, close] of [['<!--', '-->'], ['~~~', '~~~']]) {
+      const boundary = original.indexOf('\n', original.indexOf(end));
+      const hidden = original.slice(0, boundary).replace(start, open + '\n' + start) + '\n' + close + original.slice(boundary);
+      assert.throws(() => check(hidden), /reviewed section/i);
+    }
+  }
 });
 
 test('G12 checks column headings and historical regression links independently of current test anchors', () => {
@@ -192,8 +251,10 @@ test('G12 detects matching edits to both tables and changes to reviewed evidence
     ? text.replace('"A07":', '"A07": {}, "A07":') : text), /duplicate/i);
   assert.throws(() => edited((text, file) => file.endsWith('acceptance.json')
     ? text.replace('"A07": {', '"A07": {"optional": true,') : text), /evidence fields/);
-  const cosmetic = edited(text => text.replaceAll('\n', '\r\n'));
-  assert.deepEqual(cosmetic.acceptance, link(index).acceptance);
+  for (const newline of ['\r\n', '\r']) {
+    const cosmetic = edited(text => text.replaceAll('\n', newline));
+    assert.deepEqual(cosmetic.acceptance, link(index).acceptance);
+  }
 });
 
 test('returned trace data cannot change the evidence rules for another verification', () => {

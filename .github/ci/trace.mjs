@@ -16,24 +16,95 @@ export function digest(index) {
 
 const ids = (prefix, n) => Array.from({ length: n }, (_, i) => prefix + String(i + 1).padStart(2, '0'));
 const features = ids('F', 20), cases = ids('A', 30);
+// Markdown also treats a bare CR as a line break. Split before trimming
+// cells so a break inside a header or a data row cannot disappear.
+const lineEnding = /\r\n?|\n/;
 
-const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim());
+const delimiter = row => row.every(cell => /^:?-{3,}:?$/.test(cell));
+function cells(line) {
+  const row = line.replace(/^ *\||\|[ \t]*$/g, '').split('|').map(cell => cell.trim());
+  // Unicode whitespace can be harmless in data cells but breaks the
+  // delimiter row. Do this before normalized cells enter a section digest.
+  if (delimiter(row)) assert.match(line, /^[ \t|:-]+$/, 'Invalid matrix header or reviewed section delimiter');
+  return row;
+}
 
-function table(text, expected, header) {
+// Block tags interrupt a paragraph even when followed by text. A complete
+// standalone tag can start an HTML block at a paragraph boundary as well.
+const blockTags = new Set((
+  'address article aside base basefont blockquote body caption center col colgroup dd details dialog dir div dl dt ' +
+  'fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hr html iframe legend li ' +
+  'link main menu menuitem nav noframes ol optgroup option p param section source summary table tbody td tfoot ' +
+  'th thead title tr track ul'
+).split(' '));
+const attribute = String.raw`[ \t]+[a-z_:][a-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?`;
+const standaloneTag = new RegExp(
+  String.raw`^ {0,3}<(?:/[a-z][a-z0-9-]*[ \t]*|[a-z][a-z0-9-]*(?:${attribute})*[ \t]*/?)>[ \t]*$`, 'i');
+
+function paragraphBoundary(line) {
+  return !line || /^[ \t]*$/.test(line) || /^ {0,3}#{1,6}(?:[ \t]|$)/.test(line) ||
+    /^ {0,3}(?:-([ \t]*-){2,}|_([ \t]*_){2,}|\*([ \t]*\*){2,})[ \t]*$/.test(line);
+}
+
+function htmlEnd(line, previous) {
+  const raw = /^ {0,3}<(pre|script|style|textarea)(?:[ \t>]|$)/i.exec(line);
+  if (raw) return new RegExp('</' + raw[1] + '>', 'i');
+  if (/^ {0,3}<!--/.test(line)) return /-->/;
+  if (/^ {0,3}<\?/.test(line)) return /\?>/;
+  if (/^ {0,3}<!\[CDATA\[/.test(line)) return /\]\]>/;
+  if (/^ {0,3}<![a-z]/i.test(line)) return />/;
+  const tag = /^ {0,3}<\/?([a-z][a-z0-9-]*)(?=[ \t>]|\/>|$)/i.exec(line);
+  if (tag && (blockTags.has(tag[1].toLowerCase()) ||
+      (paragraphBoundary(previous) && standaloneTag.test(line)))) return /^[ \t]*$/;
+}
+
+// Only visible headings and tables can serve as review anchors. Keep line
+// boundaries when skipping examples and block comments so that rows
+// on opposite sides of a block cannot be stitched into one table.
+function documentLines(text) {
+  let close;
+  return text.split(lineEnding).map((line, i, lines) => {
+    if (close) {
+      if (close.test(line)) close = undefined;
+      return null;
+    }
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence && (fence[1][0] === '~' || !fence[2].includes('`'))) {
+      close = new RegExp('^ {0,3}' + fence[1][0] + '{' + fence[1].length + ',}[ \\t]*$');
+      return null;
+    }
+    const end = htmlEnd(line, lines[i - 1]);
+    if (end) {
+      if (!end.test(line)) close = end;
+      return null;
+    }
+    // A tab or four spaces at the margin starts an indented example.
+    // Preserve its position, including when it interrupts a table.
+    return /^(?: {4}| {0,3}\t)/.test(line) ? null : line;
+  });
+}
+
+// A plain line immediately after the last ID is another table row,
+// even without pipes. Allow a blank line or a new Markdown block.
+function endsTable(line) {
+  return paragraphBoundary(line) || /^ {0,3}(?:>|(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$))/.test(line);
+}
+
+function table(raw, expected, header) {
   // Read the entire table. Filtering for a particular amount of padding
   // around an ID silently dropped duplicate and malformed Markdown rows.
-  const lines = text.split(/\r?\n/).map(line => line.trim());
+  const lines = raw.map(line => line ?? '');
   const width = header.length;
-  const prefix = new RegExp('^\\|?\\s*' + expected[0][0] + '\\d');
+  const prefix = new RegExp('^ *\\|?\\s*' + expected[0][0] + '\\d');
   const matches = line => line.includes('|') && prefix.test(line);
   const start = lines.findIndex(matches);
-  assert.ok(start >= 2 &&
-    cells(lines[start - 1]).length === width && cells(lines[start - 1]).every(c => /^:?-{3,}:?$/.test(c)),
+  const separator = start >= 2 ? cells(lines[start - 1]) : [];
+  assert.ok(start >= 2 && lines[start - 2] && separator.length === width && delimiter(separator),
     'Missing matrix header for ' + expected[0]);
   assert.deepEqual(cells(lines[start - 2]), header, 'Unexpected table header for ' + expected[0]);
   const end = start + expected.length;
   const rows = lines.slice(start, end).map(cells);
-  assert.ok(!lines[end]?.includes('|') && !lines.slice(end).some(matches), 'Extra matrix row for ' + expected[0]);
+  assert.ok(endsTable(lines[end]) && !lines.slice(end).some(matches), 'Extra matrix row for ' + expected[0]);
   assert.ok(rows.every(row => row.length === width && row.every(Boolean)), 'Invalid matrix columns for ' + expected[0]);
   assert.deepEqual(rows.map(row => row[0].slice(0, 3)), expected, 'Missing, duplicate or unordered matrix ID');
   return Object.fromEntries(rows.map(row => [row[0].slice(0, 3), row]));
@@ -75,16 +146,25 @@ const reviewedSections = [
   ['## 13. ', '## 14. ', '5df93f7ce36b8bab23dea73d124b23d28dd3afbafb09f9d208f4f53990aa4dca'],
 ];
 
-function checkSections(requirements) {
-  const lines = requirements.split(/\r?\n/);
+function checkSections(requirements, visible) {
+  // Locate headings in the rendered document but hash the original section,
+  // including any examples and comments within its boundaries.
+  const lines = requirements.split(lineEnding);
+  const headings = visible.map(line => {
+    const match = line?.match(/^ {0,3}(#{2,3})[ \t]+(\d+\.\d*)(?=\s|$)/);
+    return match && match[1] + ' ' + match[2];
+  });
   for (const [start, end, expected] of reviewedSections) {
     const locate = prefix => {
-      const matches = lines.flatMap((line, i) => line.trimStart().startsWith(prefix) ? [i] : []);
+      const matches = headings.flatMap((heading, i) => heading === prefix.trimEnd() ? [i] : []);
       assert.equal(matches.length, 1, 'Missing or duplicate reviewed section ' + prefix);
       return matches[0];
     };
-    const block = lines.slice(locate(start), locate(end))
-      .map(line => line.includes('|') ? cells(line) : line.trimEnd());
+    const begin = locate(start);
+    // Only spaces and tabs can fill a blank Markdown line. A BOM between
+    // table rows and the next paragraph can itself create an extra row.
+    const block = lines.slice(begin, locate(end))
+      .map((line, i) => visible[begin + i]?.includes('|') ? cells(line) : line.replace(/[ \t]+$/, ''));
     assert.equal(sha(JSON.stringify(block)), expected, 'Changed reviewed section ' + start);
   }
 }
@@ -122,10 +202,11 @@ function sourceLinks(read = path => decodeText(readFileSync(path))) {
   const anchors = decodeJson(Buffer.from(read('.github/ci/acceptance.json')), 'acceptance', false);
   const requirements = read('docs/requirements-v0.1.md');
   const matrix = read('docs/v01-matrix.md');
-  const source = table(requirements, features, ['编号', '功能', '第一版范围']);
-  const target = table(requirements, cases, ['编号', '关联功能', '验收场景与通过条件']);
-  const code = table(matrix, features, ['需求', '主要实现', '关联验收', '基线复核重点']);
-  const reverse = table(matrix, cases, ['编号', '功能', '判据', '回归入口', '已有证据或缺口']);
+  const specLines = documentLines(requirements), matrixLines = documentLines(matrix);
+  const source = table(specLines, features, ['编号', '功能', '第一版范围']);
+  const target = table(specLines, cases, ['编号', '关联功能', '验收场景与通过条件']);
+  const code = table(matrixLines, features, ['需求', '主要实现', '关联验收', '基线复核重点']);
+  const reverse = table(matrixLines, cases, ['编号', '功能', '判据', '回归入口', '已有证据或缺口']);
   const functions = {}, acceptance = {};
   assert.deepEqual(Object.keys(anchors), cases);
   for (const id of cases) {
@@ -155,7 +236,7 @@ function sourceLinks(read = path => decodeText(readFileSync(path))) {
   }
   assert.equal(mappingDigest(functions, acceptance), reviewedMappingSha256,
     'Review changes to the v0.1 reviewed mapping before updating its digest');
-  checkSections(requirements);
+  checkSections(requirements, specLines);
   checkRegressionLinks(reverse, read);
   return { requirementsSha256: sha(requirements), matrixSha256: sha(matrix), functions, acceptance };
 }

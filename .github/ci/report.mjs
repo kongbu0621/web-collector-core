@@ -8,21 +8,24 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } f
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
-import { appliesTo as consumerAppliesTo, consumerInventory, consumerPins, consumerPlatforms, resolutionContext,
+import { consumerInventory, consumerPins, consumerPlatforms, platformOmissions, resolutionContext,
   verifyResolution } from '../../scripts/consumer-resolution.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
 import { checkCore, checkCount, checkNames, checkTopLevelTests, decodeText, totals, withEvidenceFiles } from './evidence.mjs';
 import { verifyBrowsers } from './browsers.mjs';
+import { checkInstallation } from './consumer-report.mjs';
 import { verifyWindows } from './native-report.mjs';
 import { checkSessionEvidence } from './rf4-session.mjs';
 import { baselineInputs } from './baseline.mjs';
-import { candidate, checkoutCandidate, reviewed } from './candidate.mjs';
+import { checkInstalledNotices, checkNotices, noticesByIntegrity, readConsumerCatalog, sourceNotices }
+  from '../../scripts/dependency-notices.mjs';
+import { candidate, checkoutCandidate } from './candidate.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { labels, trace, coverage, complete, a28Status } from './trace.mjs';
 import { checkNetworkEvidence, decodeNetwork, verifyNetwork } from './network.mjs';
 import { readReceipt } from './stability-archive.mjs';
-import { checkBaselineMetadata, checkParts, checkSchemas, sameCandidate as checkPassingEvidence } from './summary-evidence.mjs';
+import { checkBaselineMetadata, checkParts, checkReadonly, checkSchemas, sameCandidate as checkPassingEvidence } from './summary-evidence.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baseline', 'build',
@@ -36,22 +39,18 @@ function checkList(report, names) {
   return checkNames(report.checks, names);
 }
 
-function checkPackage(report, filename, bytes) {
-  checkList(report, policy.consumer);
-  assert.equal(report.package, filename);
+function checkPackage(report, filename, bytes, browser = false) {
+  const evidence = checkInstallation(report, filename, browser);
   assert.equal(report.sha256, sha(bytes), 'Consumer tested a different tarball');
-  return { package: filename, sha256: report.sha256, checks: report.checks.length };
+  return evidence;
 }
 
 export function checkConsumer(report, filename, bytes) {
-  const evidence = checkPackage(report, filename, bytes);
   // The browser job also runs every ordinary check. Its report cannot prove
   // that a fresh install works without an explicit browser manifest.
   assert.ok(!Object.hasOwn(report, 'browserProbes') &&
     !policy.browserConsumer.some(name => report.checks.includes(name)), 'Unexpected browser evidence in non-browser report');
-  assert.equal(evidence.checks, policy.consumer.length, 'Unexpected consumer checks');
-  assert.equal(report.inspectedRuns, 18, 'Reinstalled consumer history');
-  return { ...evidence, inspectedRuns: report.inspectedRuns };
+  return checkPackage(report, filename, bytes);
 }
 
 function checkLayout(report, pkg, built = buildFiles()) {
@@ -67,33 +66,27 @@ function checkLayout(report, pkg, built = buildFiles()) {
 }
 
 export function checkBrowserConsumer(report, bytes, { probes, pkg, built, platform = 'linux-x64' }) {
-  const evidence = checkPackage(report, pkg.filename, bytes);
+  const evidence = checkPackage(report, pkg.filename, bytes, true);
   checkLayout(report, pkg, built);
-  checkNames(report.checks, policy.browserConsumer);
-  assert.equal(evidence.checks, policy.consumer.length + policy.browserConsumer.length, 'Unexpected browser consumer checks');
-  assert.equal(report.inspectedRuns, 22, 'Reinstalled browser consumer history');
   assert.ok(probes);
   assert.deepEqual(report.browserProbes, probes, 'Installed CLI and SDK probes differ');
   const { directDependencies, review } = reviewResolution(report.consumerDependencies, platform);
-  return { ...evidence, inspectedRuns: report.inspectedRuns, directDependencies, dependencyDifferences: review.differences, review };
+  return { ...evidence, directDependencies, dependencyDifferences: review.differences, review };
 }
 
-// A downloaded artifact alone is not evidence that the producer succeeded.
-export function browserStep(download, outcome, sha256) {
-  if (download?.outcome === 'failure' || outcome === 'failure') return { outcome: 'failure' };
-  if (outcome !== 'success') return { outcome };
-  return { outcome: download?.outcome, outputs: { sha256 } };
-}
-
-// The native job can finish even when the later Linux download never runs.
-// Only an explicitly skipped producer means that Windows was not exercised.
-export function windowsOutcome(download, { WINDOWS_OUTCOME: job, WINDOWS_SHA256: sha256 }) {
+// A skipped download after a completed job means the evidence is unavailable.
+// Only the producer can attest that the workload did not run.
+export function browserStep(download, job, sha256) {
   if (download?.outcome === 'failure') return { outcome: 'failure' };
   if (job === 'skipped' || job === 'cancelled') return { outcome: job };
   if (job !== 'success') return { outcome: 'failure' };
   if (download?.outcome === 'skipped' || download?.outcome === 'cancelled') return { outcome: 'cancelled' };
   if (download?.outcome !== 'success') return { outcome: 'failure' };
   return { outcome: 'success', outputs: { sha256 } };
+}
+
+export function windowsOutcome(download, { WINDOWS_OUTCOME: job, WINDOWS_SHA256: sha256 }) {
+  return browserStep(download, job, sha256);
 }
 
 // The regression and audit run sequentially in a shared job. Failure of
@@ -108,13 +101,7 @@ export function browserOutcomes(download, env) {
       return { outcome: 'failure' };
     if (job !== 'success' && outcome === 'success' && [test, audit].includes('failure'))
       return { outcome: 'cancelled' }; // failed sibling, no verified download
-    if (job === 'success') {
-      if (outcome !== 'success') return { outcome: 'failure' };
-      // A skipped transfer does not mean that the producer never ran.
-      // Withhold the receipt until the shared artifact can be checked.
-      if (download?.outcome === 'skipped' || download?.outcome === 'cancelled') return { outcome: 'cancelled' };
-      if (download?.outcome !== 'success') return { outcome: 'failure' };
-    }
+    if (job === 'success' && outcome !== 'success') return { outcome: 'failure' };
     return browserStep(download, job, pin);
   };
   const browsers = step(test, env.BROWSER_SHA256);
@@ -128,56 +115,28 @@ export function browserOutcomes(download, env) {
   return { browsers, network };
 }
 
-function checkNotices(files) {
-  assert.ok(Array.isArray(files));
-  assert.equal(new Set(files.map(f => f.name)).size, files.length);
-  for (const file of files) {
-    assert.deepEqual(Object.keys(file).sort(), ['name', 'sha256']);
-    const { name, sha256 } = file;
-    assert.ok(name.split('/').every(part => part && part !== '.' && part !== '..' && !part.includes('\\')));
-    assert.match(name.split('/').at(-1), /^(?:licen[cs]e|notice|copyright|copying|attribution|third[_. -]party)(?:[. _-]|$)/i);
-    assert.match(sha256, /^[a-f0-9]{64}$/);
-  }
-}
-
-function sourceNotices(lock) {
-  const archive = decodeJson(reviewedNotices('v01-npm-notices.json'), 'npm notices', false);
-  assert.equal(archive.lock_sha256, sha(lock));
-  assert.deepEqual(Object.keys(archive.packages).sort(), Object.keys(JSON.parse(lock).packages).filter(Boolean).sort());
-  return archive;
-}
-
-// The qualified Linux hosts use glibc. Windows cannot use a libc-specific build.
-function appliesTo(pin, os, cpu) {
-  return consumerAppliesTo(pin, os + '-' + cpu);
-}
-
-// A partial run may have no candidate step. Check the bytes we actually parse.
-function reviewedNotices(file) {
-  const bytes = readFileSync('docs/evidence/' + file);
-  assert.equal(sha(bytes), reviewed[file], 'Review the original archives for ' + file);
-  return bytes;
-}
-
 export function checkInventory(r) {
   assert.deepEqual(Object.keys(r).sort(), ['version', 'status', 'platform', 'architecture', 'lock_sha256',
     'browser_lock_sha256', 'external_browser_artifacts', 'dependency_count', 'installed', 'declarations',
     'explicit_review', 'redistribution_clearance', 'packages'].sort(), 'Unexpected dependency inventory fields');
   assert.equal(r.status, 'INVENTORY_VERIFIED');
   assert.equal(r.version, JSON.parse(readFileSync('package.json')).version);
-  const archive = sourceNotices(readFileSync('package-lock.json'));
+  const source = readFileSync('package-lock.json');
+  const archive = sourceNotices(source);
   assert.equal(r.lock_sha256, archive.lock_sha256);
   assert.equal(r.platform, 'linux');
   assert.ok(['x64', 'arm64'].includes(r.architecture));
-  const lock = JSON.parse(readFileSync('package-lock.json')).packages;
-  const builds = JSON.parse(readFileSync('browsers.lock.json')).builds;
-  assert.equal(r.browser_lock_sha256, sha(readFileSync('browsers.lock.json')));
+  const lock = JSON.parse(source).packages;
+  const browsers = readFileSync('browsers.lock.json');
+  const builds = JSON.parse(browsers).builds;
+  assert.equal(r.browser_lock_sha256, sha(browsers));
   assert.deepEqual(r.external_browser_artifacts, Object.entries(builds)
     .map(([name, build]) => ({ name, version: build.version, sha256: build.archive_sha256 })));
   assert.equal(r.redistribution_clearance, 'NOT_ASSESSED');
   assert.equal(r.dependency_count, r.packages.length);
   assert.deepEqual(r.packages.map(p => p.path).sort(), Object.keys(lock).filter(Boolean).sort());
   const licenses = {};
+  const omitted = platformOmissions(new Map(Object.entries(lock)), r.platform + '-' + r.architecture);
   for (const p of r.packages) {
     assert.deepEqual(Object.keys(p).sort(), ['installed', 'license', 'notices', 'path', 'version'],
       'Unexpected dependency package fields');
@@ -185,7 +144,7 @@ export function checkInventory(r) {
     assert.equal(p.license, lock[p.path].license);
     assert.equal(typeof p.installed, 'boolean');
     assert.ok(p.installed || lock[p.path].optional === true);
-    assert.equal(p.installed, appliesTo(lock[p.path], r.platform, r.architecture));
+    assert.equal(p.installed, !omitted.has(p.path));
     checkNotices(p.notices);
     assert.deepEqual(p.notices, p.installed ? archive.packages[p.path] : [], p.path);
     licenses[p.license] = (licenses[p.license] ?? 0) + 1;
@@ -203,23 +162,8 @@ export function checkResolution(deps, platform, context = consumerCatalog()) {
 const consumerNotices = 'docs/evidence/v01-consumer-notices.json';
 
 function consumerCatalog() {
-  const bytes = reviewedNotices(basename(consumerNotices));
-  const checkedAgainst = sha(bytes);
-  assert.equal(checkedAgainst, reviewed[basename(consumerNotices)]);
-  const catalog = decodeJson(bytes, 'consumer notice inventory', false);
-  const source = readFileSync('package-lock.json');
-  assert.equal(catalog.lock_sha256, sha(source));
-  assert.deepEqual(Object.keys(catalog.packages), catalog.differences.map(pin => pin.path));
-  assert.deepEqual(Object.keys(catalog.manifests), Object.keys(catalog.packages));
-  for (const files of Object.values(catalog.packages)) {
-    assert.ok(files.length > 0 && new Set(files.map(f => f.name)).size === files.length);
-    for (const row of files) {
-      assert.ok(row.name.split('/').every(p => p && p !== '.' && p !== '..' && !p.includes('\\')));
-      assert.match(row.sha256, /^[0-9a-f]{64}$/);
-    }
-  }
-  const lock = JSON.parse(source);
-  return { catalog, checkedAgainst, ...resolutionContext(lock, catalog) };
+  const context = readConsumerCatalog();
+  return { ...context, ...resolutionContext(context.lock, context.catalog) };
 }
 
 // A new resolution blocks release. Retain its delta so the summary can
@@ -236,54 +180,23 @@ function reviewResolution(deps, platform, context = consumerCatalog()) {
   return { directDependencies, review };
 }
 
-export function reviewConsumer(deps, platform, observed) {
-  assert.ok(['win32-x64', 'linux-x64', 'linux-arm64'].includes(platform));
+export function reviewConsumer(deps, platform, observed, previous = new Map()) {
   assert.equal(observed?.platform, platform, 'Consumer notice platform');
   assert.deepEqual(Object.keys(observed).sort(), ['packages', 'platform']);
   const notices = observed.packages;
-  const bytes = reviewedNotices(basename(consumerNotices));
-  assert.equal(sha(bytes), reviewed[basename(consumerNotices)]);
-  const catalog = decodeJson(bytes, 'consumer notice inventory', false);
-  const lock = readFileSync('package-lock.json');
-  assert.equal(catalog.lock_sha256, sha(lock));
-  assert.deepEqual(Object.keys(catalog.packages), catalog.differences.map(pin => pin.path));
-  for (const files of Object.values(catalog.packages)) {
-    checkNotices(files);
-    assert.ok(files.length > 0);
+  const context = consumerCatalog();
+  const { review } = reviewResolution(deps, platform, context);
+  const rows = consumerInventory(deps, context.lock);
+  const known = noticesByIntegrity(context);
+  const noticeFiles = checkInstalledNotices(rows, notices, known, previous);
+  // One unknown archive's count can be recovered from the total. For a
+  // mixture retain the count per archive, independent of installation path.
+  const counts = new Map();
+  for (const { installed, integrity, path } of rows) {
+    if (installed && !known.has(integrity)) counts.set(integrity, notices[path].length);
   }
-  const same = isDeepStrictEqual(catalog.sourceOnly, deps.sourceOnly) &&
-    isDeepStrictEqual(catalog.differences, deps.differences);
-  // npm may hoist or nest the same archive at another path. Match reviewed
-  // bytes by integrity, but require each installed copy to have its own row.
-  const source = sourceNotices(lock).packages;
-  const project = JSON.parse(lock);
-  const known = new Map();
-  for (const [path, pin] of Object.entries(project.packages)) {
-    if (path) known.set(pin.integrity, { selectors: pin, files: source[path] });
-  }
-  for (const row of catalog.differences) known.set(row.integrity, {
-    selectors: catalog.manifests[row.path], files: catalog.packages[row.path],
-  });
-  const pins = consumerPins(deps, project);
-  const [os, cpu] = platform.split('-');
-  const omitted = new Set(deps.omitted);
-  assert.deepEqual(deps.omitted, [...omitted].filter(path => pins.has(path)).sort(), 'Invalid consumer omissions');
-  const expected = new Map();
-  for (const [path, pin] of pins) {
-    const reviewed = known.get(pin.integrity);
-    if (reviewed) assert.equal(!omitted.has(path), appliesTo(reviewed.selectors, os, cpu),
-      'Different optional platform packages: ' + path);
-    if (!omitted.has(path)) expected.set(path, reviewed?.files);
-  }
-  assert.ok(notices && typeof notices === 'object' && !Array.isArray(notices), 'Missing consumer notices');
-  assert.deepEqual(Object.keys(notices).sort(), [...expected.keys()].sort(), 'Installed notice owners');
-  let noticeFiles = 0;
-  for (const [path, files] of expected) {
-    checkNotices(notices[path]);
-    if (files !== undefined) assert.deepEqual(notices[path], files, 'Installed notices: ' + path);
-    noticeFiles += notices[path].length;
-  }
-  return { ...reviewResolution(deps, platform).review, noticeFiles };
+  if (counts.size > 1) review.unreviewedNoticeCounts = Object.fromEntries(counts);
+  return { ...review, noticeFiles };
 }
 
 // An approved tree comes from the pinned catalogue. A blocked tree must
@@ -291,29 +204,56 @@ export function reviewConsumer(deps, platform, observed) {
 function checkConsumerReviews(checks) {
   const inventory = checks.find(c => c.id === 'inventory' && c.status === 'PASS')?.evidence;
   if (inventory) {
-    const rows = Object.entries(JSON.parse(readFileSync('package-lock.json')).packages);
+    const pins = new Map(Object.entries(JSON.parse(readFileSync('package-lock.json')).packages));
     assert.equal(inventory.redistribution_clearance, 'NOT_ASSESSED');
-    assert.equal(inventory.installed, rows.filter(([path,pin])=>path && appliesTo(pin, 'linux', 'x64')).length);
+    assert.equal(inventory.installed, pins.size - 1 - platformOmissions(pins, 'linux-x64').size);
   }
   const jobs = checks.filter(c => c.status === 'PASS' && ['consumer', 'browsers', 'windows'].includes(c.id));
   if (!jobs.length) return;
   const context = consumerCatalog();
   const { catalog, lock, checkedAgainst, known } = context;
   const approved = consumerPins(catalog, lock);
+  const filesByIntegrity = noticesByIntegrity(context);
+  const unreviewedCounts = new Map();
+  const resolutions = new Map();
   for (const { id, evidence } of jobs) {
     const platform = id === 'windows' ? 'win32-x64' : 'linux-x64';
-    const omitted = [...approved].filter(([, pin]) => !consumerAppliesTo(known.get(pin.integrity), platform))
-      .map(([path]) => path);
+    const omitted = [...platformOmissions(approved, platform, known, lock)];
     const delta = evidence.review.delta ?? { ...catalog, omitted };
-    const deps = consumerReport(consumerInventory(delta, lock), lock);
+    const rows = consumerInventory(delta, lock);
+    const deps = consumerReport(rows, lock);
     const { directDependencies, review } = reviewResolution(deps, platform, context);
+    // For a new archive the summary lacks its platform declarations. Two
+    // installs of the same complete resolution on the same host class still
+    // have to agree on which optional packages those declarations exclude.
+    const previous = resolutions.get(platform);
+    if (previous && isDeepStrictEqual(previous.sourceOnly, deps.sourceOnly) &&
+        isDeepStrictEqual(previous.differences, deps.differences)) {
+      assert.deepEqual(deps.omitted, previous.omitted, 'Conflicting consumer omissions on ' + platform);
+    }
+    resolutions.set(platform, deps);
     const { noticeFiles } = evidence.review;
     assert.ok(Number.isSafeInteger(noticeFiles) && noticeFiles >= 0);
-    if (review.status === 'PASS') {
-      const source = sourceNotices(readFileSync('package-lock.json')).packages;
-      const installed = consumerInventory(delta, lock).filter(row => row.installed);
-      assert.equal(noticeFiles, installed.reduce((n, row) => n + (catalog.packages[row.path] ?? source[row.path]).length, 0));
+    let remaining = noticeFiles;
+    const copies = new Map();
+    for (const { installed, integrity } of rows) {
+      if (!installed) continue;
+      const files = filesByIntegrity.get(integrity);
+      if (files === undefined) copies.set(integrity, (copies.get(integrity) ?? 0) + 1);
+      else remaining -= files.length;
     }
+    const message = id + ' consumer notice count';
+    if (copies.size) assert.equal(review.status, 'BLOCKED', message);
+    if (copies.size > 1) review.unreviewedNoticeCounts = {};
+    for (const [integrity, n] of copies) {
+      const count = copies.size === 1 ? remaining / n : evidence.review.unreviewedNoticeCounts?.[integrity];
+      assert.ok(Number.isSafeInteger(count) && count >= 0 && count * n <= remaining, message);
+      if (unreviewedCounts.has(integrity)) assert.equal(count, unreviewedCounts.get(integrity), message);
+      else unreviewedCounts.set(integrity, count);
+      if (copies.size > 1) review.unreviewedNoticeCounts[integrity] = count;
+      remaining -= count * n;
+    }
+    assert.equal(remaining, 0, message);
     assert.deepEqual(evidence.review, { ...review, noticeFiles }, id + ' consumer review');
     const install = id === 'browsers' ? evidence.consumer : evidence;
     assert.equal(install.directDependencies, directDependencies, id + ' direct dependencies');
@@ -374,6 +314,7 @@ export function checkPack(pack, cwd = process.cwd()) {
 }
 
 export function verify(dir, head, run, attempt, stability = false, group = check => withEvidenceFiles(dir, check)) {
+  const observedNotices = new Map();
   function recordedWindows(validate) {
     return outputs => {
       try {
@@ -389,11 +330,12 @@ export function verify(dir, head, run, attempt, stability = false, group = check
       }
     };
   }
-  const json = (get, name, checkNumber) => decodeJson(get(name + '.json'), name, false, checkNumber);
+  // All numbers in the supporting baseline, pack and shard files are counts or sizes.
+  const json = (get, name) => decodeJson(get(name + '.json'), name, false, checkCount);
   // Each successful installation must stand on its own in a partial report.
   // Read both files again even if another validator already checked them.
   const packedBuild = get => {
-    const pack = json(get, 'pack', checkCount);
+    const pack = json(get, 'pack');
     assert.equal(pack.length, 1);
     const [pkg] = pack;
     const file = pkg.filename;
@@ -407,7 +349,7 @@ export function verify(dir, head, run, attempt, stability = false, group = check
   };
   const shard = (get, i) => {
     const base = 'shards/core-' + i + '/';
-    const manifest = json(get, base + 'files', checkCount);
+    const manifest = json(get, base + 'files');
     // checkCore verifies the values. Only accept the CI producer's fields
     // here, before projection drops any contradictory local or failure flags.
     assert.deepEqual(Object.keys(manifest).sort(),
@@ -420,12 +362,12 @@ export function verify(dir, head, run, attempt, stability = false, group = check
     const bytes = readBytes();
     const reportSha256 = sha(bytes);
     assert.equal(outputs?.sha256, reportSha256, 'Missing or mismatched step output: ' + file);
-    return { ...validate(bytes), reportSha256 };
+    return { ...validate(bytes, reportSha256), reportSha256 };
   };
   const recorded = (file, validate, decode = bytes =>
     file.endsWith('.json') ? decodeJson(bytes, file, false) : decodeText(bytes)) =>
     outputs => group(get =>
-      recordedBytes(file, () => get(file), bytes => validate(decode(bytes), get))(outputs));
+      recordedBytes(file, () => get(file), (bytes, hash) => validate(decode(bytes), get, hash))(outputs));
   const network = recorded('browsers/network.json', (report, get) =>
     verifyNetwork(report, get('browsers/browsers.json'), head, run, attempt), decodeNetwork);
   return {
@@ -436,10 +378,10 @@ export function verify(dir, head, run, attempt, stability = false, group = check
       checkTopLevelTests(results, policy.rules);
       return counts;
     }),
-    baseline: recorded('baseline.json', info => {
+    baseline: recorded('baseline.json', (info, get, reportSha256) => {
       assert.match(head, /^[a-f0-9]{40}$/);
       assert.equal(info.head, head);
-      checkBaselineMetadata(info);
+      checkBaselineMetadata(info, reportSha256);
       const { checkedAt, python, npm, platform, arch, ...inputs } = info;
       assert.equal(new Date(checkedAt).toISOString(), checkedAt);
       assert.equal(info.node, 'v' + readFileSync('.nvmrc', 'utf8').trim());
@@ -449,9 +391,9 @@ export function verify(dir, head, run, attempt, stability = false, group = check
       assert.equal(arch, 'x64');
       assert.deepEqual(inputs, baselineInputs(), 'Baseline differs from the checked-out commit');
       return info;
-    }),
+    }, bytes => decodeJson(bytes, 'baseline.json', false, checkCount)),
     schemas: recorded('schemas.txt', (text, get) => {
-      assert.equal(text.trim(), 'Schemas verified: ' + policy.schemas);
+      assert.equal(text.replace(/\r?\n$/, ''), 'Schemas verified: ' + policy.schemas);
       return checkSchemas(json(get, 'baseline'));
     }),
     inventory: recorded('dependencies.json', (r, get) => {
@@ -489,15 +431,8 @@ export function verify(dir, head, run, attempt, stability = false, group = check
       }
       return result;
     }, bytes => decodeJson(bytes, 'compatibility.json', false, checkCount)),
-    readonly: recorded('readonly.json', r => {
-      assert.deepEqual(r, {
-        test: 'A21', access: 'EACCES', mode: '0500', writable: false, status: 'STORAGE_ERROR',
-        events: 0, network: 0, existing_file_unchanged: true, journal_unchanged: true,
-        initialized: { writable: false, denied: ['collect', 'resume', 'export'] },
-        sync_denied: { mode: '0300', parents: ['root', 'runs'], access: 'EACCES' },
-        restored: { status: 'success', network: 1 },
-      });
-    }),
+    readonly: recorded('readonly.json', (record, get, hash) => checkReadonly(hash, record),
+      bytes => decodeJson(bytes, 'readonly.json', false, checkCount)),
     consumer: recorded('consumer.json', (report, get) => {
       const { pkg, bytes } = packedBuild(get);
       assert.equal(pkg.version, json(get, 'baseline').version);
@@ -505,17 +440,18 @@ export function verify(dir, head, run, attempt, stability = false, group = check
       checkLayout(report, pkg);
       const deps = report.consumerDependencies;
       const directDependencies = checkResolution(deps);
+      const materials = candidate(pkg);
       return { ...evidence, integrity: pkg.integrity, directDependencies, dependencyDifferences: deps.differences.length,
-        review: reviewConsumer(deps, 'linux-x64', report.consumerNotices), candidate: candidate(pkg) };
-    }),
+        review: reviewConsumer(deps, 'linux-x64', report.consumerNotices, observedNotices), candidate: materials };
+    }, bytes => decodeJson(bytes, 'consumer.json', false, checkCount)),
     browsers: recorded('browsers/browsers.json', (report, get) => {
       const evidence = verifyBrowsers(report, file => get('browsers/' + file), head, run, attempt);
       const { pkg, bytes } = packedBuild(get);
       const { review: dependencyReview, ...consumer } = checkBrowserConsumer(report.consumer, bytes,
         { probes: evidence.probes, pkg });
       return { ...evidence, consumer, review: reviewConsumer(report.consumer.consumerDependencies, 'linux-x64',
-        report.consumer.consumerNotices) };
-    }),
+        report.consumer.consumerNotices, observedNotices) };
+    }, bytes => decodeJson(bytes, 'browsers.json', false, checkCount)),
     ...(stability ? { stability: outputs => group(get => recordedBytes('stability/stability.json', () => {
       const bytes = get('stability/stability.json');
       assert.deepEqual(bytes, readReceipt(dir));
@@ -538,7 +474,7 @@ export function verify(dir, head, run, attempt, stability = false, group = check
       const native = verifyWindows(report, get, head, run, attempt);
       const directDependencies = checkResolution(report.consumerDependencies);
       return { ...native, directDependencies, review: reviewConsumer(report.consumerDependencies, 'win32-x64',
-        report.consumerNotices) };
+        report.consumerNotices, observedNotices) };
     }),
     network(outputs) {
       try {
@@ -568,8 +504,7 @@ export function verify(dir, head, run, attempt, stability = false, group = check
 // A download step cannot override its producer's result or supply its digest.
 export function workflowSteps(env, stability) {
   const steps = readSteps(env);
-  if (steps.core?.outcome !== 'failure' && env.CORE_OUTCOME !== 'success')
-    steps.core = { outcome: env.CORE_OUTCOME };
+  steps.core = browserStep(steps.core, env.CORE_OUTCOME);
   if (stability) steps.stability = browserStep(steps.stability, env.STABILITY_OUTCOME, env.STABILITY_SHA256);
   steps.windows = windowsOutcome(steps.windows, env);
   Object.assign(steps, browserOutcomes(steps.browsers, env));
@@ -620,6 +555,13 @@ function failureReason(id) {
   return 'Invalid ' + id + ' evidence';
 }
 
+// A28 also needs the independently pinned browser report, even when
+// replaying a rejected validator that kept no evidence in the summary.
+export function validatorOutputs(steps, id) {
+  const outputs = steps[id]?.outputs;
+  return id === 'network' ? { ...outputs, browserSha256: steps.browsers?.outputs?.sha256 } : outputs;
+}
+
 export function evaluate(steps, validators, stability = false, receipt = '') {
   const checks = checkIds(stability).map(id => {
     const status = stepStatus(steps[id]?.outcome);
@@ -627,9 +569,7 @@ export function evaluate(steps, validators, stability = false, receipt = '') {
     try {
       if (!requiresEvidence(id)) return { id, status: 'PASS' };
       assert.equal(typeof validators[id], 'function', 'Missing validator: ' + id);
-      const outputs = steps[id].outputs;
-      const evidence = validators[id](id === 'network'
-        ? { ...outputs, browserSha256: steps.browsers?.outputs?.sha256 } : outputs);
+      const evidence = validators[id](validatorOutputs(steps, id));
       return { id, status: 'PASS', evidence };
     } catch {
       return { id, status: 'FAIL', reason: failureReason(id) };

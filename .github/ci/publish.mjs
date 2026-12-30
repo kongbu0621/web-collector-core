@@ -4,7 +4,8 @@ import { withEvidenceFiles } from './evidence.mjs';
 import { appendFileSync, lstatSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { verifyCheckout } from './checkout.mjs';
-import { checkedOutcome, checkWorkflowChecks, renderSummary, requiresEvidence, verify } from './report.mjs';
+import { checkedOutcome, checkWorkflowChecks, renderSummary, requiresEvidence, validatorOutputs, verify,
+  workflowSteps } from './report.mjs';
 import { diagnosticSnapshot, stagedSnapshot } from './archive.mjs';
 import { readReport, replayStaged } from './replay.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
@@ -67,9 +68,19 @@ function checkSummaryFiles(directory, env, validators, recheck, read, staging = 
   }
   const markdown = renderSummary(result);
   assert.deepEqual(read('summary.md'), Buffer.from(markdown), 'Summary differs from report');
-  // The tables also show checks without a numeric headline. Revalidate
-  // every file-backed pass, even in a failed workflow or a manual long run.
-  for (const { id, status, evidence } of result.checks) {
+  // Keep validator order: later consumer jobs compare notices with earlier
+  // jobs. A rejection after a successful command must still be reproducible.
+  // Failed, skipped and cancelled commands need no output files.
+  let steps;
+  for (const { id, status, evidence, reason } of result.checks) {
+    if (status === 'FAIL' && reason !== undefined) {
+      steps ??= workflowSteps(env, env.INCLUDE_STABILITY === 'true');
+      const outputs = validatorOutputs(steps, id);
+      assert.equal(typeof validators[id], 'function', 'Missing validator: ' + id);
+      assert.throws(() => validators[id](outputs), id === 'windows' ? { message: reason } : undefined,
+        'Cannot reproduce ' + id + ' rejection');
+      continue;
+    }
     if (status !== 'PASS' || id === 'network' || !requiresEvidence(id)) continue;
     if (id === 'browsers') {
       assert.equal(env.BROWSER_OUTCOME, 'success');
@@ -83,12 +94,6 @@ function checkSummaryFiles(directory, env, validators, recheck, read, staging = 
       // Parser errors and assertion diffs may contain untrusted artifact text.
       throw new Error('Cannot reproduce ' + id + ' evidence for the summary');
     }
-  }
-  // Reproduce a validator diagnostic too. Workflow step states, success
-  // evidence and pins are checked separately by the combined verifier.
-  const native = result.checks.find(c => c.id === 'windows');
-  if (native.status === 'FAIL' && native.reason !== undefined) {
-    assert.throws(() => validators.windows({ sha256: env.WINDOWS_SHA256 }), { message: native.reason });
   }
   checkWorkflowChecks(result.checks, env, env.INCLUDE_STABILITY === 'true');
   if (result.checks.find(c => c.id === 'inputs').status === 'PASS') recheck(result.head);

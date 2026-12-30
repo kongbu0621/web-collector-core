@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { accessSync, constants, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { installedConsumerReport } from './consumer-resolution.mjs';
-import { consumerInventory } from './consumer-resolution.mjs';
+import { consumerInventory, installedConsumerReport } from './consumer-resolution.mjs';
+import { checkInstalledNotices, noticesByIntegrity, readConsumerCatalog } from './dependency-notices.mjs';
 import { inspectConsumer, json } from './dependency-inventory.mjs';
 
 const empty = { private: true, type: 'module' };
@@ -68,14 +68,19 @@ export function checkInstall(root, archive, project, lock, owners) {
 }
 
 export function consumerVerifier(root, archive, bytes) {
-  const project = json('package.json'), source = json('package-lock.json');
+  const project = json('package.json');
+  const context = readConsumerCatalog();
+  const { lock: source, catalog } = context;
+  const notices = noticesByIntegrity(context);
   let initial, commands;
   return () => {
     assert.ok(stat(archive)?.isFile() && readFileSync(archive).equals(bytes), 'Consumer tarball changed');
     const lock = readLock(join(root, 'package-lock.json'));
-    const report = inspectConsumer(root, lock, project, bytes, source);
+    const report = inspectConsumer(root, lock, project, bytes, source, '.', catalog);
     const inventory = consumerInventory(report.consumerDependencies, source);
-    assert.deepEqual(installedConsumerReport(inventory, source, lock.packages, report.consumerNotices.platform), report.consumerDependencies);
+    assert.deepEqual(installedConsumerReport(inventory, source, lock.packages, report.consumerNotices.platform, catalog),
+      report.consumerDependencies);
+    checkInstalledNotices(inventory, report.consumerNotices.packages, notices);
     const current = checkInstall(root, archive, project, lock, report.consumerNotices.packages);
     commands ??= current;
     assert.equal(current, commands, 'Installed commands changed');

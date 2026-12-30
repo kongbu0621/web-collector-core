@@ -45,8 +45,10 @@ function context(env, steps, report) {
     'NETWORK_OUTCOME', 'NETWORK_SHA256', 'WINDOWS_OUTCOME', 'WINDOWS_SHA256'];
   if (env.INCLUDE_STABILITY === 'true') keys.push('STABILITY_OUTCOME', 'STABILITY_SHA256');
   const producers = keys.map(key => [key, env[key] ?? '']);
+  // All rejected A07 inputs share one public marker. Include the original
+  // dispatch value only in this digest to detect a change after evaluation.
   return sha(JSON.stringify([server, repo, env.GITHUB_SHA, env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT,
-    env.GITHUB_EVENT_NAME, env.REQUIRE_RELEASE, env.INCLUDE_STABILITY, inputs, producers, report]));
+    env.GITHUB_EVENT_NAME, env.REQUIRE_RELEASE, env.INCLUDE_STABILITY, env.A07_RECEIPT ?? '', inputs, producers, report]));
 }
 
 export function reportContext(env, report) {

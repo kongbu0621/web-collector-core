@@ -23,6 +23,9 @@ test('A29 requires the job, receipt and same candidate with no automatic short-r
   steps.stability = browserStep({ outcome: 'success' }, 'cancelled');
   assert.equal(state(true), 'BLOCKED');
   steps.stability = browserStep({ outcome: 'skipped' }, 'success');
+  assert.equal(state(true), 'BLOCKED');
+  assert.equal(evaluate(steps, checks, true).ci, 'BLOCKED');
+  steps.stability = browserStep({ outcome: 'skipped' }, 'skipped');
   assert.equal(state(true), 'NOT_RUN');
   assert.equal(evaluate(steps, checks, true).ci, 'BLOCKED');
   steps.stability = { outcome: 'success' };
@@ -190,6 +193,26 @@ test('A29 accounts for every intervening attempt between fixture requests', () =
   assert.throws(() => check(13999), /between requests/);
 });
 
+test('A29 carries serial request timing across round boundaries', () => {
+  const check = (cut, hit) => {
+    const clock = { lower: 9999, upper: 10001 };
+    const attempts = [
+      { ready: 0, delivered: 1, result: 2, hit: 12999, duration: 0 },
+      { ready: 2, delivered: 3, result: 4, hit: 13999, duration: 2 },
+      { ready: 4, delivered: 4, result: 6, hit, duration: 0 },
+    ];
+    checkSerial(clock, attempts.slice(0, cut));
+    checkSerial(clock, attempts.slice(cut));
+  };
+  // The middle attempt needs at least 2 ms regardless of which round
+  // contains it. 14998 and 14999 fall in the same trace millisecond.
+  for (const cut of [1, 2]) {
+    check(cut, 14999);
+    check(cut, 15000);
+    assert.throws(() => check(cut, 14998), /between requests/);
+  }
+});
+
 test('A29 bounds the final observation gap and validates empty PID lists', () => {
   const data = Array.from({ length: 5 }, (_, index) => ({
     index, at: (index + 1) * 500000000, root: 1, new: index ? [] : [[1,1],[2,2]],
@@ -240,6 +263,9 @@ test('A29 distinguishes live, missing and reused PIDs in observer order', () => 
     d => d[0].new.reverse(),
     d => d[0].new[2][1] = 9,
     d => d[0].new[2][0] = 1,
+    // The missed discovery and the next live entry cannot be two
+    // different generations of PID 3 within the same process snapshot.
+    d => d[0].new[2] = [3, 10],
     d => d[0].new.splice(1, 3, ...d[0].new.slice(1).reverse()),
     d => d[0].processes.reverse(),
     d => d[3].processes[1][1] = 10,

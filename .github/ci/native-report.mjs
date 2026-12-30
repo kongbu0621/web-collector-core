@@ -8,6 +8,11 @@ export const slowResponseMs = 45000;
 export const nativeTimeoutMs = mode => mode === 'http' ? 1800 : 15000;
 export const recoveryIntervalMs = Object.freeze({ resume: 1000, crash: 8000 });
 
+// Admission of the interrupted second attempt calls TimeBudget.check()
+// after the first result. Its reservation survives a kill, but finish()
+// refunds it on pause. A checkpoint capped at the limit cannot resume.
+const reservationMs = operation => operation === 'crash' ? 1000 : 0;
+
 // Each fixture phase finishes exactly one attempt. Attempt durations round
 // down, while the cumulative active budget rounds up and excludes pauses.
 function checkPhase(duration, elapsed, start = 0) {
@@ -32,6 +37,7 @@ export function nativeTiming(mode, operation, phase) {
     assert.ok(before_resume);
     const { duration_ms: first, elapsed_ms: checkpoint } = before_resume;
     checkPhase(first, checkpoint);
+    assert.ok(checkpoint >= first + reservationMs(operation), 'Missing native crash reservation');
     timing.before_resume = { duration_ms: first, elapsed_ms: checkpoint,
       robots_to_page_ms: recoveryGap(operation, before_resume) };
   }
@@ -135,6 +141,27 @@ export function checkNativeRows(rows, probes) {
     if (outcome.operation === 'timeout') timeouts[outcome.mode] = timing.duration_ms;
   }
   return timeouts;
+}
+
+// exercise() awaits each operation in order. A summary has only the plan.
+// Raw replay also has a floored attempt time and a rounded-up active
+// budget for each phase. They overlap, so use the larger lower bound.
+export function serialNativeMs(rows) {
+  let total = 0;
+  for (const row of rows) {
+    if (row.duration_ms !== undefined) {
+      const prior = row.before_resume;
+      if (prior) total += Math.max(prior.duration_ms, prior.elapsed_ms - reservationMs(row.operation) - 1);
+      // The resumed clock starts at the stored integer checkpoint.
+      const elapsed = row.elapsed_ms - (prior?.elapsed_ms ?? 0);
+      total += Math.max(row.duration_ms, elapsed - 1);
+    } else if (row.operation === 'timeout') {
+      total += nativeTimeoutMs(row.mode) - 1;
+    } else if (row.operation === 'resume' || row.operation === 'crash') {
+      total += 2 * (recoveryIntervalMs[row.operation] - 1);
+    }
+  }
+  return total;
 }
 
 export function checkNative(report, expected, attempt, lock) {

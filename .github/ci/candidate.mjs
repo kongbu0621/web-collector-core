@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sha } from './evidence.mjs';
+import { checkManifest } from '../../scripts/dependency-inventory.mjs';
+import { npmNoticePins } from '../../scripts/dependency-notices.mjs';
 import { decodeJson, validateBuild } from '../../scripts/install-browsers.mjs';
 
 // Recompute from the original downloads with both review-archives.py and
 // review-browser-archives.py before changing these reviewed catalogues.
 export const reviewed = Object.freeze({
-  'v01-npm-notices.json': '333323bba6eb0382e0758baac813d2916328815dfc4fdffe93a4fb94d443f111',
-  'v01-consumer-notices.json': 'aa61433ab8d489dfa5bb5170aa1a81bef2f60dbd90d78683f14fe6f364353505',
+  ...npmNoticePins,
   'v01-browser-notices.json': '0a5cbdc8a082128cc7738fe21e4f3e22f13dada10d9b76bd9fdb197ca2bf71b8',
 });
 
@@ -50,7 +51,8 @@ export function checkoutCandidate(read = readFileSync, files) {
   assert.equal(project.name, 'web-collector-core');
   assert.equal(project.private, true);
   assert.equal(project.license, 'MIT');
-  for (const field of ['name', 'version', 'license', 'dependencies', 'engines', 'bin'])
+  checkManifest(project.name, lock.packages[''], project);
+  for (const field of ['name', 'version', 'license', 'devDependencies', 'engines', 'bin'])
     assert.deepEqual(lock.packages[''][field], project[field], field);
   assert.equal(lock.version, project.version);
   assert.equal(lock.name, project.name);

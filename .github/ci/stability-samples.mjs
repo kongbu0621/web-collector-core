@@ -19,6 +19,17 @@ function seconds(ns) {
   return value % 0.5 === 0.125 ? Math.floor(value * 100) / 100 : Number(value.toFixed(2));
 }
 
+// Necessary bounds from replaySamples and replayProgress. Each sample
+// follows a sleep. The exit tail has no minimum, but the same strict cap.
+export function checkObservationSpan(report, { observed_ns }) {
+  const { samples, elapsed_s } = report.resources;
+  assert.equal(elapsed_s, seconds(observed_ns), 'Observation timestamp mismatch');
+  assert.ok(observed_ns >= samples * sampleNs && observed_ns <= (samples + 1) * (maxGapNs - 1),
+    'Sample count cannot cover observation');
+  // A nonempty request trace requires a strictly positive clock offset.
+  assert.ok(observed_ns > report.elapsed_ms * 1_000_000, 'Observation must include workload startup');
+}
+
 function trend(values) {
   const n = Math.floor(values.length / 4);
   assert.ok(n > 0);
@@ -31,7 +42,7 @@ function trend(values) {
 
 export function checkTrends(report, samples) {
   const { peak_processes, peak_rss, samples: n } = report.resources;
-  const windows = Math.floor(n / 120);
+  const windows = Math.floor(n / windowSize);
   // The root is mandatory in every sample except the last one.
   const rootQuarter = samples.root_fds.quarter_samples;
   assert.ok(rootQuarter === Math.floor(n / 4) || rootQuarter === Math.floor((n - 1) / 4));
@@ -41,16 +52,38 @@ export function checkTrends(report, samples) {
     assert.equal(trend.quarter_samples, Math.floor(windows / 4));
   // Flag material sustained changes for investigation. These review triggers
   // are additional to process exit, file removal and per-page checks.
-  for (const [name, values, allowance, peak] of [
-    ['workload RSS', report.node_rss, 64 * 1024 * 1024, Infinity],
+  for (const [name, values, allowance, peak, minimum = 0] of [
+    ['workload RSS', report.node_rss, 64 * 1024 * 1024, Infinity, 1],
     ['tree RSS', report.window_rss, 256 * 1024 * 1024, peak_rss],
-    ['tree processes', report.window_processes, 2, peak_processes],
+    ['tree processes', report.window_processes, 2, peak_processes, 1],
     ['workload descriptors', samples.root_fds, 4, samples.peak_fds],
     ['tree descriptors', samples.tree_fds, 64, samples.peak_fds],
   ]) {
-    assert.ok(Number.isSafeInteger(values.quarter_samples) && values.quarter_samples > 0);
-    for (const n of [values.first_median, values.last_median]) assert.ok(Number.isFinite(n) && n >= 0 && n <= peak);
+    assert.deepEqual(Object.keys(values).sort(), ['first_median', 'last_median', 'quarter_samples']);
+    integer(values.quarter_samples, 1);
+    for (const value of [values.first_median, values.last_median]) {
+      assert.ok(Number.isFinite(value) && value >= minimum && value <= peak);
+      assert.ok(Number.isSafeInteger(value) ||
+        (values.quarter_samples % 2 === 0 && Number.isSafeInteger(value * 2)), 'Invalid median for ' + name);
+    }
     assert.ok(values.last_median - values.first_median <= allowance, 'Review growth in ' + name);
+  }
+  const { root_fds: root, tree_fds: tree, peak_fds: peak } = samples;
+  // Each paired tree reading includes the root. For an even population
+  // the two middle values sum to twice the median and lie in [0, peak].
+  if (rootQuarter < tree.quarter_samples) {
+    // A missing final root leaves one extra tree reading in each quarter.
+    // The lower middle root still cannot exceed the upper middle tree.
+    for (const key of ['first_median', 'last_median']) {
+      if (rootQuarter % 2) assert.ok(root[key] <= 2 * tree[key]);
+      else assert.ok(2 * root[key] - peak <= tree[key]);
+    }
+  } else {
+    assert.ok(root.first_median <= tree.first_median);
+    if (rootQuarter > Math.floor((n - 1) / 4)) assert.ok(root.last_median <= tree.last_median);
+    // Equal lengths can still conceal a shift by one final sample. In an
+    // even quarter the two middle ranks still overlap after that shift.
+    else if (rootQuarter % 2 === 0) assert.ok(2 * root.last_median - peak <= 2 * tree.last_median);
   }
 }
 
@@ -74,16 +107,18 @@ export function replaySamples(data, windows, stats, worker) {
     for (const pair of sample.new) {
       assert.ok(Array.isArray(pair) && pair.length === 2);
       const [pid, birth] = pair;
-      const key = identity(pid, birth);
+      identity(pid, birth);
       assert.notEqual(pid, worker, 'Worker cannot be a workload descendant');
       assert.ok(birth >= born, 'Process predates workload root');
       if (pid === root) assert.equal(birth, born, 'Workload root changed identity');
-      // A PID can be reused. Its old identity can never become live again.
+      // psutil enumerates a single PID tree per sample. Reuse is possible
+      // between snapshots, never twice in one discovery list.
+      assert.ok(!discovered.has(pid), 'Repeated PID in one sample');
       assert.ok(birth > (latest.get(pid)?.birth ?? 0), 'Duplicate or stale PID identity');
       // The observer starts the CPU interval before attempting the first
       // read. Discovery alone must not count as a complete reading.
       latest.set(pid, { birth, since: prior });
-      discovered.set(key, observed++);
+      discovered.set(pid, observed++);
     }
     let rss = 0, cpu = 0, descriptors = 0, lastNew = -1;
     const active = new Set();
@@ -96,8 +131,8 @@ export function replaySamples(data, windows, stats, worker) {
       if (pid === root) assert.equal(active.size, 0, 'Root must be sampled first');
       // The observer appends both lists in one pass. A zombie or an
       // incomplete reading can appear only in the discovery list.
-      if (discovered.has(key)) {
-        const position = discovered.get(key);
+      if (discovered.has(pid)) {
+        const position = discovered.get(pid);
         assert.ok(position > lastNew, 'Process discovery order differs from sampling order');
         lastNew = position;
       }

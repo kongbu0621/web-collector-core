@@ -190,7 +190,10 @@ export function checkSerial(clock, attempts) {
     deadlines[i] = Math.min(result, latest);
     latest = deadlines[i] - duration;
   }
-  let available = 0, availableUs = 0;
+  // The next round's ready times already include the preceding round end
+  // in whole milliseconds. The fixture clock retains finer bounds across
+  // that boundary, including a complete attempt between two GETs.
+  let available = 0, availableUs = clock.availableUs ?? 0;
   for (const [i, { ready, delivered, hit, duration }] of attempts.entries()) {
     const start = Math.max(available, ready);
     assert.ok(start + duration <= deadlines[i], 'Serial attempts cannot fit the event trace');
@@ -203,6 +206,7 @@ export function checkSerial(clock, attempts) {
     assert.ok(hit >= availableUs, 'Serial attempts cannot fit between requests');
     availableUs = Math.max(hit, availableUs + duration * 1000);
   }
+  clock.availableUs = availableUs;
 }
 
 // A short fixture may exercise this component but cannot satisfy verifyArchive.

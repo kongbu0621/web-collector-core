@@ -14,7 +14,7 @@ import { checkoutCandidate } from './candidate.mjs';
 import { buildDigest, coreFiles, testsDigest } from './core.mjs';
 import { fixture } from './network-fixture.mjs';
 import { checkPublication, verifiedSummary } from './publish.mjs';
-import { accepts, checkWorkflowChecks, workflowSteps, windowsOutcome, browserOutcomes, checkedOutcome, evaluate, renderSummary, verify } from './report.mjs';
+import { accepts, checkWorkflowChecks, workflowSteps, windowsOutcome, browserOutcomes, checkedOutcome, evaluate, renderSummary, reviewConsumer, verify } from './report.mjs';
 import { changeMinimatch, installation } from './consumer-fixture.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
@@ -38,14 +38,35 @@ const env = {
   BROWSER_OUTCOME: 'success', REGRESSION_OUTCOME: 'success', NETWORK_OUTCOME: 'success',
   BROWSER_SHA256: sha(browserBytes), NETWORK_SHA256: sha(networkBytes),
 };
+function baselineFixture() {
+  const files = ['package.json', 'package-lock.json', 'browsers.lock.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
+  return { baseline: policy.baseline, head: env.GITHUB_SHA, testsSha256: tests, node: process.version,
+    tree: '1'.repeat(40), checkedAt: new Date(0).toISOString(), python: 'Python 3.11.0', npm: '11.21.3', changedTests: [],
+    platform: 'linux', arch: 'x64', testFiles: coreFiles().length, version: JSON.parse(readFileSync('package.json')).version,
+    sha256: Object.fromEntries(files.map(path => [path, sha(readFileSync(path))])) };
+}
+const readonlyFixture = {
+  test: 'A21', access: 'EACCES', mode: '0500', writable: false, status: 'STORAGE_ERROR',
+  events: 0, network: 0, existing_file_unchanged: true,
+  initialized: { writable: false, denied: ['collect', 'resume', 'export'] },
+  sync_denied: { mode: '0300', parents: ['root', 'runs'], access: 'EACCES' },
+  journal_unchanged: true, restored: { status: 'success', network: 1 },
+};
+const stepDigests = new Map([
+  ['baseline', sha(JSON.stringify(baselineFixture(), null, 2) + '\n')],
+  ['schemas', sha('Schemas verified: ' + policy.schemas + '\n')],
+  ['readonly', sha(JSON.stringify(readonlyFixture) + '\n')],
+]);
+const stepDigest = id => stepDigests.get(id) ?? sha(id);
+
 function workflow(outcomes = {}) {
   const steps = Object.fromEntries(evaluate({}, {}, true).checks.filter(c => c.id !== 'network')
-    .map(({ id }) => [id, { outcome: outcomes[id] ?? 'success', outputs: { sha256: sha(id) } }]));
-  return { ...env, STEP_RESULTS: JSON.stringify(steps), CORE_OUTCOME: 'success',
+    .map(({ id }) => [id, { outcome: outcomes[id] ?? 'success', outputs: { sha256: stepDigest(id) } }]));
+  return { ...env, STEP_RESULTS: JSON.stringify(steps), CORE_OUTCOME: outcomes.core === 'skipped' ? 'skipped' : 'success',
     WINDOWS_OUTCOME: outcomes.windows === 'skipped' ? 'skipped' : 'success', WINDOWS_SHA256: sha('windows'),
     BROWSER_OUTCOME: 'success', REGRESSION_OUTCOME: outcomes.browsers ?? 'success', BROWSER_SHA256: sha(browserBytes),
     NETWORK_OUTCOME: outcomes.network ?? 'success', NETWORK_SHA256: sha(networkBytes),
-    STABILITY_OUTCOME: 'success', STABILITY_SHA256: sha('stability') };
+    STABILITY_OUTCOME: outcomes.stability === 'skipped' ? 'skipped' : 'success', STABILITY_SHA256: sha('stability') };
 }
 function uploaded(input) {
   const before = JSON.parse(input.STEP_RESULTS);
@@ -102,8 +123,6 @@ function report(stability = false, strict = false, receipt = '', outcomes = {}, 
   const windows = digest('browser-locks/win32-x64.json');
   const inputs = { head, run, build, tests, dependencies, packageSha256, node: process.version };
   const linuxInputs = { ...inputs, platform: 'linux-x64' };
-  const hashes = { 'package.json': digest('package.json'), 'browsers.lock.json': linux,
-    'browser-locks/win32-x64.json': windows };
   const probes = path => {
     const { builds } = JSON.parse(readFileSync(path));
     const probe = build => ({ build, version: builds[build].version, archive: builds[build].archive_sha256,
@@ -126,8 +145,8 @@ function report(stability = false, strict = false, receipt = '', outcomes = {}, 
 
   const version = JSON.parse(readFileSync('package.json')).version;
   const pkg = { package: 'web-collector-core-' + version + '.tgz', sha256: packageSha256 };
+  const launchers = { cmd: 18, powershell: 18, sh: 18 };
   const trend = quarter_samples => ({ quarter_samples, first_median: 1, last_median: 1 });
-  for (const file of readdirSync('schemas')) hashes['schemas/' + file] = digest('schemas/' + file);
   const data = {
     rules: { tests: policy.rules.length, topLevel: policy.rules.length, pass: policy.rules.length,
       suites: 0, fail: 0, cancelled: 0, skipped: 0, todo: 0 },
@@ -135,9 +154,7 @@ function report(stability = false, strict = false, receipt = '', outcomes = {}, 
     inventory: { installed: 130, redistribution_clearance: 'NOT_ASSESSED' },
     architecture: { checks: policy.architecture.length },
     compatibility: { checks: policy.compatibility.length },
-    baseline: { baseline: policy.baseline, head, testsSha256: tests, node: process.version,
-      tree: '1'.repeat(40), checkedAt: new Date(0).toISOString(), python: 'Python 3.11.0', npm: '11.21.3', changedTests: [],
-      platform: 'linux', arch: 'x64', testFiles: files.length, version, sha256: { ...hashes, 'package-lock.json': dependencies } },
+    baseline: baselineFixture(),
     core: { build, testsSha256: tests, trace: { coreSha256: reviewedCoreSha256, ...link(index) }, files: files.length, tests: total, pass: total, parts },
     consumer: { ...pkg, inspectedRuns: 18, review: review('linux-x64'), directDependencies, dependencyDifferences, candidate: checkoutCandidate(), checks: policy.consumer.length, integrity: 'sha512-' + createHash('sha512').update('pkg').digest('base64') },
     browsers: { ...counts('browser', 16, 109), attempt: '1', build, testsSha256: tests, lock: linux,
@@ -148,6 +165,7 @@ function report(stability = false, strict = false, receipt = '', outcomes = {}, 
       host: { os: 'Windows_NT', release: '10.0.26100', machine: 'x86_64', runner: 'Windows-X64', cpu: 'AMD64',
         python: 'Python 3.11.9', npm: '11.21.3', sqlite: '3.54.1' },
       timeouts: { http: 1799, browser: 14999, stealth: 44999 },
+      inspected: { initial: launchers, reinstalled: { ...launchers } },
       probes: probes('browser-locks/win32-x64.json'), cases: 18, directDependencies, review: review('win32-x64') },
     network: { inputs: { ...networkInputs }, reportSha256: sha(networkBytes), pages: { http: 4, browser: 4, stealth: 4 },
       samples: 2, packets: 40, processes: 5, loopbackObservations: 10, externalObservations: 0, offLoopbackPackets: 0 },
@@ -155,18 +173,19 @@ function report(stability = false, strict = false, receipt = '', outcomes = {}, 
       hashes: Object.fromEntries(['observer.ndjson', 'samples.ndjson', 'children.json', 'parallel.json',
         'lifecycle.json', ...Array.from({ length: 17 }, (_, i) => 'round-' + i + '.json')].map(f => [f, sha(f)])),
       report: { structural_checks: 'PASS', rounds: 17, pages: 204, per_backend: 68, elapsed_ms: 7_200_000,
+        limits: 'Review trends and provenance separately. Input and consistency checks do not attest to a host or prove no leaks.',
         node_rss: trend(4), window_rss: trend(30), window_processes: trend(30),
         resources: { peak_rss: 1000, peak_processes: 2, peak_cpu_pct: 20, observed_processes: 3,
           type: 'resources', elapsed_s: 7200, samples: 14400, smoke: false, checks_ok: true,
           duration_and_pages_met: true, inputs_unchanged: true, exit_code: 0, surviving: 0, zombies: 0 } },
-      samples: { observed_ns: 7_200_000_000_000, peak_fds: 3, root_fds: trend(3600), tree_fds: trend(3600) },
-      children: { reaped: 2, exits: { 0: 2 }, worker_ns: 7_200_000_000_000, checked_ns: 7_200_000_000_000, empty: true },
+      samples: { observed_ns: 7_200_000_000_001, peak_fds: 3, root_fds: trend(3600), tree_fds: trend(3600) },
+      children: { reaped: 2, exits: { 0: 2 }, worker_ns: 7_270_000_000_000, checked_ns: 7_270_000_000_000, empty: true },
       nativeCases: 18, overlap: { peak: 2, sources: 2, pages: 4, retries: 2 } },
   };
   change(data);
   const steps = Object.fromEntries(evaluate({}, {}, stability).checks.map(({ id }) => [id, { outcome: outcomes[id] ?? 'success' }]));
   const validators = Object.fromEntries(Object.keys(steps).map(id =>
-    [id, () => id === 'core' ? data.core : { reportSha256: sha(id), ...data[id] }]));
+    [id, () => id === 'core' ? data.core : { reportSha256: stepDigest(id), ...data[id] }]));
   return { head, run, attempt: '2', event: stability ? 'workflow_dispatch' : 'pull_request',
     baseline: policy.baseline, rf4: policy.rf4, requireRelease: strict, ...evaluate(steps, validators, stability, receipt) };
 }
@@ -230,6 +249,39 @@ test('A30 requires consistent identities for unreviewed archives shared by indep
   }
 });
 
+test('A30 requires identical omissions for the same resolution on the same platform', () => {
+  // A new minimatch can introduce two platform-specific optional packages.
+  // Swapping the installed package preserves both the file and package counts.
+  function install(platform, selected, revision = 0) {
+    const files = { ...JSON.parse(readFileSync('docs/evidence/v01-npm-notices.json')).packages, ...catalog.packages };
+    const deps = installation(platform, rows => {
+      changeMinimatch(rows);
+      for (const i of [0, 1]) {
+        const path = 'node_modules/optional-' + i;
+        const integrity = 'sha512-' + Buffer.alloc(64, 50 + 2 * revision + i).toString('base64');
+        rows.push({ path, version: '1.0.' + revision, license: 'MIT', integrity, installed: i === selected });
+        files[path] = [];
+      }
+    });
+    for (const path of [...deps.sourceOnly, ...deps.omitted]) delete files[path];
+    return reviewConsumer(deps, platform, { platform, packages: files });
+  }
+  const result = (a, b, revision) => report(false, false, '', {}, e => {
+    e.consumer.review = install('linux-x64', a);
+    e.browsers.review = install('linux-x64', b, revision);
+    e.windows.review = install('win32-x64', 1 - a);
+    e.consumer.dependencyDifferences = e.consumer.review.differences;
+    e.browsers.consumer.dependencyDifferences = e.browsers.review.differences;
+  });
+  for (const a of [0, 1]) {
+    for (const valid of [result(a, a), result(a, 1 - a, 1)]) {
+      assert.equal(valid.coverage.acceptance.A30, 'BLOCKED');
+      assert.equal(checkedOutcome(valid, false, false), true);
+    }
+    assert.throws(() => checkedOutcome(result(a, 1 - a), false, false), /omiss/i);
+  }
+});
+
 test('A30 preserves unreviewed resolutions as BLOCKED and rejects contradictory diagnostics', () => {
   const jobs = ['consumer', 'browsers', 'windows'];
   for (const strict of [false, true]) for (let mask = 0; mask < 8; mask++) {
@@ -264,6 +316,111 @@ test('A30 checks direct dependency counts even for a blocked installation', () =
   }
 });
 
+test('A30 recomputes known notice totals even for blocked installations', () => {
+  for (const id of ['consumer', 'browsers', 'windows']) {
+    const drift = report(false, false, '', {}, e => {
+      const r = e[id].review = review(e[id].review.platform, true);
+      // A newly resolved minimatch may have no separate licence file.
+      r.noticeFiles -= catalog.packages['node_modules/minimatch'].length;
+    });
+    assert.equal(drift.coverage.acceptance.A30, 'BLOCKED');
+    assert.equal(checkedOutcome(drift, false, false), true);
+    assert.equal(accepts(altered(drift, e => e[id].review.noticeFiles++), false), true);
+    assert.throws(() => checkedOutcome(altered(drift, e => e[id].review.noticeFiles--), false, false), /notice count/);
+
+    // An omitted unknown archive contributes no files. All installed
+    // copies are known, so even a blocked tree has an exact total.
+    for (const duplicate of [false, true]) {
+      const relocated = report(false, false, '', {}, e => {
+        const r = e[id].review;
+        const path = 'node_modules/@isaacs/nonrecursive-glob-match';
+        const deps = installation(r.platform, rows => {
+          const child = rows.find(row => row.path === path);
+          if (duplicate) rows.push({ ...child });
+          child.path = 'node_modules/minimatch/' + path;
+          rows.push({ ...child, path: 'node_modules/extra', installed: false,
+            integrity: 'sha512-' + Buffer.alloc(64, 37).toString('base64') });
+        });
+        const { sourceOnly, differences, omitted } = deps;
+        Object.assign(r, { status: 'BLOCKED', tree: deps.sha256, installed: deps.installed,
+          differences: differences.length, delta: { sourceOnly, differences, omitted } });
+        if (duplicate) r.noticeFiles += catalog.packages[path].length;
+        if (id !== 'windows') (id === 'browsers' ? e[id].consumer : e[id]).dependencyDifferences = differences.length;
+      });
+      assert.equal(relocated.coverage.acceptance.A30, 'BLOCKED');
+      assert.equal(checkedOutcome(relocated, false, false), true);
+      for (const n of [-1, 1]) {
+        const bad = altered(relocated, e => e[id].review.noticeFiles += n);
+        assert.throws(() => checkedOutcome(bad, false, false), /notice count/);
+      }
+    }
+  }
+});
+
+test('A30 reconciles notice counts for the same unreviewed archive across jobs and copies', () => {
+  const result = report(false, false, '', {}, e => {
+    for (const id of ['consumer', 'browsers', 'windows']) e[id].review = review(e[id].review.platform, true);
+    const r = e.browsers.review;
+    const deps = installation(r.platform, rows => {
+      changeMinimatch(rows);
+      const item = rows.find(row => row.path === 'node_modules/minimatch');
+      rows.push({ ...item, path: 'node_modules/cheerio/' + item.path });
+    });
+    const { sourceOnly, differences, omitted } = deps;
+    Object.assign(r, { tree: deps.sha256, installed: deps.installed, noticeFiles: r.noticeFiles + 1,
+      differences: differences.length, delta: { sourceOnly, differences, omitted } });
+    e.browsers.consumer.dependencyDifferences = differences.length;
+  });
+  assert.equal(result.coverage.acceptance.A30, 'BLOCKED');
+  assert.equal(checkedOutcome(result, false, false), true);
+  for (const [id, extra] of [['windows', 1], ['browsers', -1], ['browsers', 2]]) {
+    const bad = altered(result, e => e[id].review.noticeFiles += extra);
+    assert.throws(() => checkedOutcome(bad, false, false), /notice count/);
+  }
+});
+
+test('A30 reconciles overlapping unreviewed archives even when notice totals agree', () => {
+  const paths = ['node_modules/minimatch', 'node_modules/lru-cache'];
+  const pins = paths.map((_, i) => 'sha512-' + Buffer.alloc(64, 41 + i).toString('base64'));
+  function install(platform, indexes, duplicate = false) {
+    const packages = { ...JSON.parse(readFileSync('docs/evidence/v01-npm-notices.json')).packages, ...catalog.packages };
+    const deps = installation(platform, rows => {
+      for (const i of indexes) {
+        const item = rows.find(row => row.path === paths[i]);
+        item.integrity = pins[i];
+        packages[item.path] = i === 0 ? [] : ['LICENSE', 'NOTICE'].map(name => ({ name, sha256: sha(name) }));
+        if (duplicate && i === 1) {
+          const path = 'node_modules/cheerio/' + item.path;
+          rows.push({ ...item, path });
+          packages[path] = packages[item.path];
+        }
+      }
+    });
+    for (const path of [...deps.sourceOnly, ...deps.omitted]) delete packages[path];
+    return reviewConsumer(deps, platform, { platform, packages });
+  }
+  for (const duplicate of [false, true]) {
+    const result = report(false, false, '', {}, e => {
+      e.consumer.review = install('linux-x64', [0]);
+      e.browsers.review = install('linux-x64', [0, 1], duplicate);
+      e.browsers.consumer.dependencyDifferences = e.browsers.review.differences;
+      e.windows.review = install('win32-x64', [1]);
+    });
+    assert.equal(result.coverage.acceptance.A30, 'BLOCKED');
+    assert.equal(checkedOutcome(result, false, false), true);
+    // Neither the known totals nor the combined count can distinguish
+    // [0, 2] from [1, 1] (or [2, 1] with two copies of the second package).
+    for (const change of [
+      e => e.consumer.review.noticeFiles++, e => e.windows.review.noticeFiles--,
+      e => e.browsers.review.noticeFiles++,
+      e => delete e.browsers.review.unreviewedNoticeCounts,
+      e => e.browsers.review.unreviewedNoticeCounts[pins[0]] = '0',
+      e => e.browsers.review.unreviewedNoticeCounts[sha('foreign')] = 1,
+      e => e.browsers.review.unreviewedNoticeCounts = { [pins[0]]: duplicate ? 2 : 1, [pins[1]]: 1 },
+    ]) assert.throws(() => checkedOutcome(altered(result, change), false, false), /consumer notice count|consumer review/);
+  }
+});
+
 test('A30 replays blocked deltas and rejects missing, redundant or contradictory rows', () => {
   for (const change of [
     r => delete r.delta, r => r.delta.omitted.reverse(), r => r.delta.sourceOnly.push('missing'),
@@ -283,23 +440,29 @@ test('A30 replays blocked deltas and rejects missing, redundant or contradictory
 
 test('A07 publication binds the dispatch input and preserves only a sanitized failure', t => {
   const dir = temporary(t);
-  function publish(result, token, outcome) {
+  function publish(result, token, outcome, displayToken = token) {
     const text = JSON.stringify(result);
     assert.doesNotMatch(text, /private fixture/);
     writeFileSync(join(dir, 'result.json'), text);
     writeFileSync(join(dir, 'summary.md'), renderSummary(result));
-    return publishFixture(dir, { ...env, REPORT_OUTCOME: outcome, REPORT_SHA256: sha(text),
+    const job = uploaded({ ...workflow(), REPORT_OUTCOME: outcome, REPORT_SHA256: sha(text),
       GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true', A07_RECEIPT: token });
+    assert.doesNotMatch(job.STEP_RESULTS, /private fixture/);
+    return publishFixture(dir, { ...job, A07_RECEIPT: displayToken });
   }
   const input = 'private fixture';
   const missing = report(true);
   assert.match(publish(missing, '', 'success'), /Release BLOCKED/);
+  assert.match(publish(missing, undefined, 'success', ''), /Release BLOCKED/);
   assert.throws(() => publish(missing, input, 'success'), /A07 workflow input/);
   const invalid = report(true, false, input);
   assert.equal(invalid.ci, 'PASS');
   assert.equal(invalid.release, 'FAIL');
   assert.equal(accepts(invalid, false, true), false);
   assert.doesNotMatch(publish(invalid, input, 'failure'), /private fixture/);
+  // Both values become the same public failure marker. Bind the original
+  // dispatch input across the upload without putting it in the diagnostics.
+  assert.throws(() => publish(invalid, input, 'failure', input + ' changed'), /Workflow inputs changed/);
   assert.throws(() => publish(invalid, '', 'failure'), /A07 workflow input/);
   assert.throws(() => publish(invalid, input, 'success'), /step outcome/);
   invalid.event = 'pull_request';
@@ -693,7 +856,9 @@ test('A28 rejects inconsistent browser producer results and pins before publicat
     const bytes = JSON.stringify(r);
     writeFileSync(join(dir, 'result.json'), bytes);
     writeFileSync(join(dir, 'summary.md'), renderSummary(r));
-    const summary = publishReport(dir, { ...job, WINDOWS_OUTCOME: 'skipped', STEP_RESULTS: JSON.stringify({checkout:{outcome:'success'},browsers:{outcome:'success'}}), REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' });
+    const summary = publishReport(dir, { ...job, CORE_OUTCOME: 'skipped', WINDOWS_OUTCOME: 'skipped',
+      STEP_RESULTS: JSON.stringify({ checkout: { outcome: 'success' }, browsers: { outcome: 'success' } }),
+      REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' });
     assert.match(summary, /CI FAIL · Release FAIL/);
     assert.doesNotMatch(summary, /A28 verified/);
   }
@@ -1090,7 +1255,9 @@ function partialReport(dir, outcome, inputs = 'skipped') {
     const bytes = JSON.stringify(copy);
     writeFileSync(join(dir, 'result.json'), bytes);
     writeFileSync(join(dir, 'summary.md'), renderSummary(copy));
-    return publishReport(dir, { ...env, WINDOWS_OUTCOME: 'skipped', BROWSER_OUTCOME: 'skipped', REGRESSION_OUTCOME: 'skipped', NETWORK_OUTCOME: 'skipped', CORE_OUTCOME: 'success', STEP_RESULTS: JSON.stringify(steps), REPORT_OUTCOME: 'failure', REPORT_SHA256: sha(bytes) });
+    return publishReport(dir, { ...env, WINDOWS_OUTCOME: 'skipped', BROWSER_OUTCOME: 'skipped',
+      REGRESSION_OUTCOME: 'skipped', NETWORK_OUTCOME: 'skipped', CORE_OUTCOME: outcome === 'skipped' ? 'skipped' : 'success',
+      STEP_RESULTS: JSON.stringify(steps), REPORT_OUTCOME: 'failure', REPORT_SHA256: sha(bytes) });
   };
 }
 
@@ -1108,6 +1275,56 @@ test('diagnostics recheck surviving passes without requiring failed or skipped o
     rmSync(file);
     assert.throws(publish, error);
   }
+});
+
+test('publication replays each rejected validator with its original step outputs', t => {
+  const dir = temporary(t);
+  const job = { ...workflow(), INCLUDE_STABILITY: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch' };
+  const steps = workflowSteps(job, true);
+  const { head, run, attempt, event, baseline, rf4, requireRelease, checks } = report(true);
+  const observed = new Map();
+  const failed = Object.fromEntries(checks.filter(row => row.evidence).map(({ id }) => [id, outputs => {
+    observed.set(id, outputs);
+    throw new Error(id === 'windows' ? 'Invalid Windows native evidence' : 'private diagnostic');
+  }]));
+  const result = { head, run, attempt, event, baseline, rf4, requireRelease, ...evaluate(steps, failed, true) };
+  const bytes = JSON.stringify(result);
+  writeFileSync(join(dir, 'result.json'), bytes);
+  writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+  const input = uploaded({ ...job, REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' });
+  const display = validators => checkPublication(dir, input, validators, () => {});
+  observed.clear();
+  const markdown = display(failed);
+  assert.match(markdown, /CI FAIL/);
+  assert.doesNotMatch(markdown, /private diagnostic/);
+  assert.deepEqual([...observed.keys()], Object.keys(failed));
+  for (const [id, outputs] of observed) {
+    assert.deepEqual(outputs, id === 'network'
+      ? { sha256: job.NETWORK_SHA256, browserSha256: job.BROWSER_SHA256 } : steps[id].outputs);
+    const pass = checks.find(row => row.id === id).evidence;
+    assert.throws(() => display({ ...failed, [id]: () => pass }), new RegExp('Cannot reproduce ' + id + ' rejection'));
+    assert.throws(() => display({ ...failed, [id]: undefined }), /Missing validator/);
+  }
+});
+
+test('publication rejects a stale schema failure after the missing baseline is restored', t => {
+  const dir = temporary(t);
+  const text = 'Schemas verified: ' + policy.schemas;
+  writeFileSync(join(dir, 'schemas.txt'), text);
+  const steps = { checkout: { outcome: 'success' }, schemas: { outcome: 'success', outputs: { sha256: sha(text) } } };
+  const { head, run, attempt, event, baseline, rf4, requireRelease } = report();
+  const result = { head, run, attempt, event, baseline, rf4, requireRelease,
+    ...evaluate(steps, verify(dir, head, run, attempt)) };
+  assert.equal(result.checks.find(c => c.id === 'schemas').reason, 'Invalid schemas evidence');
+  const bytes = JSON.stringify(result);
+  writeFileSync(join(dir, 'result.json'), bytes);
+  writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+  const input = uploaded({ ...env, REPORT_OUTCOME: 'failure', REPORT_SHA256: sha(bytes),
+    STEP_RESULTS: JSON.stringify(steps), CORE_OUTCOME: 'skipped', WINDOWS_OUTCOME: 'skipped',
+    BROWSER_OUTCOME: 'skipped', REGRESSION_OUTCOME: 'skipped', NETWORK_OUTCOME: 'skipped' });
+  assert.match(verifiedSummary(dir, input), /CI FAIL/);
+  writeFileSync(join(dir, 'baseline.json'), JSON.stringify(baselineFixture()));
+  assert.throws(() => verifiedSummary(dir, input), /Cannot reproduce schemas rejection/);
 });
 
 test('diagnostics reject linked evidence and changes during publication', t => {
@@ -1217,6 +1434,7 @@ test('summary publication receives the same step and producer inputs as evaluati
   const summary = inputs('Publish summary after evidence upload');
   assert.equal(summary.ARCHIVE_DIGEST, '${{ steps.archive.outputs.artifact-digest }}');
   assert.equal(source.STEP_RESULTS, '${{ toJSON(steps) }}');
+  assert.equal(source.A07_RECEIPT, '${{ inputs.a07_receipt }}');
   for (const key of ['CORE_OUTCOME', 'BROWSER_OUTCOME', 'BROWSER_SHA256', 'REGRESSION_OUTCOME', 'NETWORK_OUTCOME',
     'NETWORK_SHA256', 'WINDOWS_OUTCOME', 'WINDOWS_SHA256', 'STABILITY_OUTCOME', 'STABILITY_SHA256'])
     assert.ok(source[key]?.includes('needs.'), key);
@@ -1280,9 +1498,37 @@ test('G12 rejects inconsistent platform, lock, network and browser evidence even
 test('G12 requires a complete two-hour A29 measurement on the current attempt', () => {
   const source = report(true);
   assert.ok(accepts(source, false, true));
+  // The Python observer rounds exact ties to even, including .125 s.
+  const tie = altered(source, ({ stability: s }) => {
+    s.samples.observed_ns = 7_200_125_000_000;
+    s.report.resources.elapsed_s = 7200.12;
+  });
+  assert.ok(accepts(tie, false, true));
+  assert.equal(accepts(altered(tie, e => e.stability.report.resources.elapsed_s = 7200.13), false, true), false);
+  // Each observation gap and the exit tail must be strictly below five seconds.
+  const sparse = altered(source, ({ stability: s }) => {
+    s.report.resources.samples = 1440;
+    s.report.window_rss.quarter_samples = s.report.window_processes.quarter_samples = 3;
+    s.samples.root_fds.quarter_samples = s.samples.tree_fds.quarter_samples = 360;
+    s.samples.observed_ns = 1441 * 4_999_999_999;
+    s.report.resources.elapsed_s = 7205;
+  });
+  assert.ok(accepts(sparse, false, true));
+  assert.equal(accepts(altered(sparse, e => e.stability.samples.observed_ns++), false, true), false);
+  const tight = altered(source, ({ stability: s }) => {
+    s.children.worker_ns = s.samples.observed_ns + 56_289_002_000;
+  });
+  assert.ok(accepts(tight, false, true));
+  assert.equal(accepts(altered(tight, e => e.stability.children.worker_ns--), false, true), false);
+  const partial = report(true, false, '', { rules: 'failure' });
+  assert.equal(checkedOutcome(partial, false, true), false);
   for (const alter of [
     s => delete s.report, s => s.inputs.browserLock = sha('wrong'), s => s.attempt = '1',
+    s => s.failure = true, s => s.inputs.error = true, s => s.children.failure = true,
+    s => s.samples.failure = true, s => s.report.resources.failure = true, s => s.report.limits = 'no limits',
     s => s.report.elapsed_ms--, s => s.report.resources.elapsed_s--, s => s.samples.observed_ns--,
+    s => s.report.elapsed_ms++, s => s.report.resources.elapsed_s += 0.001, s => s.report.resources.peak_cpu_pct = 1.003,
+    s => s.report.resources.peak_cpu_pct = 10_000_000_000_000,
     s => s.report.structural_checks = 'FAIL', s => s.report.resources.smoke = true,
     s => s.report.resources.checks_ok = false, s => s.report.resources.inputs_unchanged = false,
     s => s.report.resources.duration_and_pages_met = false, s => s.report.resources.exit_code++,
@@ -1291,12 +1537,14 @@ test('G12 requires a complete two-hour A29 measurement on the current attempt', 
     s => Object.assign(s.report, { rounds: 16, pages: 192, per_backend: 64 }),
     s => s.report.elapsed_ms += 6, s => s.report.resources.samples++,
     s => s.samples.root_fds.last_median += 5, s => s.report.window_processes.last_median += 3,
-    s => s.children.worker_ns--, s => s.children.checked_ns--, s => s.report.resources.peak_rss = 0,
+    s => s.children.worker_ns = s.samples.observed_ns,
+    s => s.children.checked_ns--, s => s.report.resources.peak_rss = 0,
     s => s.overlap.peak--, s => s.nativeCases--, s => delete s.hashes['round-0.json'],
+    s => s.hashes['round-1.json'] = s.hashes['round-0.json'],
+    s => s.hashes['observer.ndjson'] = s.hashes['samples.ndjson'],
   ]) {
-    const copy = structuredClone(source);
-    alter(copy.checks.find(c => c.id === 'stability').evidence);
-    assert.equal(accepts(copy, false, true), false, String(alter));
+    for (const original of [source, partial])
+      assert.throws(() => checkedOutcome(altered(original, e => alter(e.stability)), false, true), undefined, String(alter));
   }
 });
 
@@ -1305,6 +1553,131 @@ function altered(source, change) {
   change(Object.fromEntries(copy.checks.map(c => [c.id, c.evidence])));
   return copy;
 }
+
+test('G12 rejects contradictory supporting evidence and duplicated TAP in complete and partial reports', () => {
+  for (const schemas of ['failure', 'cancelled', 'skipped']) {
+    const original = report(false, false, '', { schemas });
+    assert.equal(checkedOutcome(original, false, false), false);
+    const changed = altered(original, e => e.baseline.sha256['schemas/record.schema.json'] = sha('wrong'));
+    assert.throws(() => checkedOutcome(changed, false, false));
+  }
+  for (const outcomes of [{}, { inputs: 'failure' }, { inputs: 'cancelled' }, { inputs: 'skipped' }]) {
+    const original = report(false, false, '', outcomes);
+    assert.equal(checkedOutcome(original, false, false), !outcomes.inputs);
+    for (const change of [
+      e => e.rules.failure = true, e => e.schemas.status = 'FAIL', e => e.readonly.network = 1,
+      e => e.baseline.failure = true, e => e.baseline.sha256.unexpected = sha('extra'),
+      e => e.baseline.changedTests = ['A\ttests/a', 'M\ttests/a'],
+      e => e.baseline.changedTests = ['A\texamples/other.mjs'],
+      e => e.baseline.changedTests = ['FAIL\ttests/other.mjs'],
+      e => e.core.failure = true, e => e.core.parts[0].cancelled = 1,
+      e => e.core.parts[0].failure = true, e => e.core.parts[7].hashes.extra = sha('other'),
+      e => e.core.parts[0].hashes.tap = e.core.parts[1].hashes.tap,
+    ]) assert.throws(() => checkedOutcome(altered(original, change), false, false), undefined, String(change));
+  }
+});
+
+test('G12 binds baseline and schema output bytes and separates independent report digests', () => {
+  for (const outcomes of [{}, { inputs: 'failure' }, { core: 'skipped' }, { browsers: 'cancelled' }]) {
+    const original = report(true, false, '', outcomes);
+    assert.equal(checkedOutcome(original, false, true), !Object.keys(outcomes).length);
+    for (const change of [
+      e => e.baseline.checkedAt = new Date(1).toISOString(),
+      e => e.baseline.tree = '2'.repeat(40),
+      e => e.baseline.changedTests = ['M\ttests/cli.test.mjs'],
+      e => e.schemas.reportSha256 = sha('Schemas verified: ' + (policy.schemas - 1) + '\n'),
+      e => e.readonly.reportSha256 = e.compatibility.reportSha256,
+      e => e.readonly.reportSha256 = e.consumer.sha256,
+      e => e.readonly.reportSha256 = e.baseline.sha256['schemas/record.schema.json'],
+      e => e.readonly.reportSha256 = e.network.inputs.dependencies,
+      e => e.windows.reportSha256 = e.windows.inputs.lock,
+      e => e.stability.hashes['children.json'] = e.network.inputs.build,
+      e => e.rules.reportSha256 = e.consumer.candidate.hashes['LICENSE'],
+      e => e.rules.reportSha256 = e.consumer.candidate.browsers.find(b => b.platform === 'linux-arm64').sha256,
+      e => e.stability.hashes['parallel.json'] = e.windows.review.tree,
+      e => e.stability.hashes['round-1.json'] = e.rules.reportSha256,
+      ...(!outcomes.core ? [
+        e => e.readonly.reportSha256 = e.core.trace.coreSha256,
+        e => e.rules.reportSha256 = e.core.trace.functions.F01.sha256,
+        e => e.core.parts[0].hashes.tap = e.core.trace.functions.F20.sha256,
+        e => e.core.parts[0].hashes.tap = e.core.parts[0].hashes.cases,
+        e => e.rules.reportSha256 = e.core.parts[1].hashes.tap,
+      ] : []),
+      ...(outcomes.browsers ? [
+        e => e.network.inputs.browserReport = e.network.reportSha256,
+        e => e.network.inputs.browserReport = e.rules.reportSha256,
+      ] : [e => e.browsers.hashes.tap = e.browsers.hashes.cases]),
+      ...(!outcomes.core && !outcomes.browsers ? [
+        e => e.browsers.hashes.cases = e.core.parts[1].hashes.cases,
+        e => e.browsers.hashes.tap = e.core.parts[1].hashes.tap,
+      ] : []),
+    ]) assert.throws(() => checkedOutcome(altered(original, change), false, true),
+      /Cannot reproduce (baseline|schemas) evidence|Repeated evidence file/, String(change));
+  }
+});
+
+test('G12 reproduces the A21 digest in successful and partial reports', () => {
+  for (const outcomes of [{}, { inputs: 'failure' }, { baseline: 'skipped' }, { core: 'cancelled' }]) {
+    const original = report(false, false, '', outcomes);
+    const withBytes = text => altered(original, e => e.readonly.reportSha256 = sha(text));
+    assert.equal(checkedOutcome(original, false, false), !Object.keys(outcomes).length);
+    for (const text of [
+      JSON.stringify({ ...readonlyFixture, network: 1 }) + '\n',
+      JSON.stringify({ ...readonlyFixture, journal_unchanged: false }),
+      JSON.stringify({ ...readonlyFixture, restored: { status: 'success', network: 0 } }),
+      JSON.stringify(readonlyFixture).replace('"events":0', '"events":0e0'),
+      'missing measurement',
+    ]) assert.throws(() => checkedOutcome(withBytes(text), false, false), /Cannot reproduce A21 evidence/);
+  }
+});
+
+test('A21 raw validation and summary agree on recorded output formats', t => {
+  const dir = temporary(t);
+  const { readonly } = verify(dir);
+  const original = report();
+  const record = text => {
+    writeFileSync(join(dir, 'readonly.json'), text);
+    return readonly({ sha256: sha(text) });
+  };
+  const { initialized, sync_denied, restored, ...first } = readonlyFixture;
+  for (const data of [readonlyFixture, { ...first, initialized, sync_denied, restored }]) {
+    for (const indent of [0, 2]) for (const end of ['', '\n', '\r\n']) {
+      const text = JSON.stringify(data, null, indent).replaceAll('\n', end || '\n') + end;
+      const evidence = record(text);
+      assert.deepEqual(evidence, { reportSha256: sha(text) });
+      assert.equal(checkedOutcome(altered(original, e => Object.assign(e.readonly, evidence)), false, false), true);
+    }
+  }
+  // No producer appends another blank record or arbitrary trailing data.
+  const extra = JSON.stringify(readonlyFixture) + '\n\n';
+  assert.throws(() => record(extra), /Cannot reproduce A21 evidence/);
+  const changed = altered(original, e => e.readonly.reportSha256 = sha(extra));
+  assert.throws(() => checkedOutcome(changed, false, false), /Cannot reproduce A21 evidence/);
+});
+
+test('G12 separates the shared package from source inputs even when all jobs agree', () => {
+  for (const outcomes of [{}, { consumer: 'failure' }, { browsers: 'skipped' }, { windows: 'cancelled' }]) {
+    const original = report(true, false, '', outcomes);
+    assert.equal(checkedOutcome(original, false, true), !Object.keys(outcomes).length);
+    const { browsers, windows, network, core } = Object.fromEntries(original.checks.map(c => [c.id, c.evidence]));
+    const install = browsers ?? windows;
+    const probe = install.probes.chromium.archive;
+    const pins = [network.inputs.dependencies, network.inputs.lock, network.inputs.tests, network.inputs.build,
+      install.review.tree, install.review.checkedAgainst, probe,
+      core.trace.requirementsSha256, core.trace.matrixSha256, core.trace.functions.F01.sha256];
+    for (const hash of pins) {
+      const changed = altered(original, e => {
+        if (e.consumer) e.consumer.sha256 = hash;
+        if (e.browsers) e.browsers.consumer.sha256 = hash;
+        if (e.windows) e.windows.inputs.packageSha256 = hash;
+        e.network.inputs.packageSha256 = e.stability.inputs.packageSha256 = hash;
+      });
+      assert.throws(() => checkedOutcome(changed, false, true), /Repeated evidence file/);
+    }
+    assert.throws(() => checkedOutcome(altered(original, e => e.rules.reportSha256 = probe), false, true),
+      /Repeated evidence file/);
+  }
+});
 
 test('G12 validates coordinated totals against the required tests and supporting checks', () => {
   const original = report();
@@ -1323,6 +1696,8 @@ test('G12 validates coordinated totals against the required tests and supporting
     e => delete e.baseline.tree, e => e.baseline.changedTests = ['mismatch'], e => e.baseline.checkedAt = 'invalid',
     e => delete e.baseline.sha256['schemas/record.schema.json'], e => e.baseline.python = 'Python 3.12.0',
     e => e.schemas.schemas--, e => e.architecture.checks--, e => e.compatibility.checks--,
+    e => e.architecture.checks++, e => e.compatibility.checks++,
+    e => e.architecture.failure = true, e => e.compatibility.failure = true,
     e => e.inventory.installed++, e => e.inventory.installed = 0, e => e.inventory.redistribution_clearance = 'APPROVED',
   ]) assert.equal(accepts(altered(original, change), false), false, String(change));
 });
@@ -1337,10 +1712,22 @@ test('G12 checks package counts, reviewed platform trees and delivery materials 
     return publishFixture(dir, { ...workflow(), REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes) });
   }
   assert.match(publish(original), /package checks passed/);
+  // An unrelated failure changes the decision, but does not excuse
+  // impossible check counts or contradictory evidence on a passing job.
+  const partial = report(false, false, '', { rules: 'failure' });
+  assert.equal(checkedOutcome(partial, false, false), false);
   for (const change of [
     e => delete e.consumer.integrity, e => e.consumer.integrity = 'sha512-' + sha('bad'),
-    e => e.consumer.checks--, e => e.consumer.checks = '39\\n**unexpected**',
-    e => e.browsers.consumer.checks--, e => e.consumer.directDependencies--,
+    e => e.consumer.checks--, e => e.consumer.checks++, e => e.consumer.checks = '39\\n**unexpected**',
+    e => e.browsers.consumer.checks--, e => e.browsers.consumer.checks++, e => e.consumer.directDependencies--,
+    e => e.inventory.failure = true, e => e.consumer.failure = true,
+    e => e.browsers.failure = true, e => e.browsers.hashes.unexpected = sha('extra'),
+    e => e.browsers.consumer.review = { status: 'FAIL' },
+    e => e.windows.failure = true, e => e.windows.host.failure = true,
+    e => e.windows.inputs.failure = true, e => e.windows.timeouts.unexpected = 1,
+    e => delete e.windows.inspected, e => e.windows.inspected.initial.cmd--,
+    e => e.windows.inspected.reinstalled.powershell++, e => delete e.windows.inspected.reinstalled.sh,
+    e => e.windows.inspected.initial.extra = 18,
     e => e.browsers.consumer.dependencyDifferences--, e => e.windows.directDependencies = null,
     e => e.windows.review.installed++, e => e.consumer.review.differences++,
     e => e.windows.review = e.consumer.review, e => delete e.consumer.review.checkedAgainst,
@@ -1351,6 +1738,7 @@ test('G12 checks package counts, reviewed platform trees and delivery materials 
   ]) {
     const copy = altered(original, change);
     assert.equal(accepts(copy, false), false, String(change));
+    assert.throws(() => checkedOutcome(altered(partial, change), false, false), undefined, String(change));
     assert.throws(() => publish(copy), undefined, String(change));
   }
 });
@@ -1387,14 +1775,42 @@ test('G12 checks Windows native versions and timeout bounds from the original wo
 test('G12 reconciles A29 trend populations and child exits including a missing final root', () => {
   const original = report(true);
   assert.ok(accepts(original, false, true));
+  assert.ok(accepts(altered(original, e => e.stability.report.node_rss.last_median = 1.5), false, true));
   // The root may already have exited at the last observer sample.
-  assert.ok(accepts(altered(original, e => e.stability.samples.root_fds.quarter_samples--), false, true));
+  const missing = (n, key, root, tree) => accepts(altered(original, ({ stability: s }) => {
+    const extra = n - s.report.resources.samples;
+    s.report.resources.samples = n;
+    s.samples.observed_ns += extra * 500_000_000;
+    s.report.resources.elapsed_s += extra * 0.5;
+    s.samples.root_fds.quarter_samples = Math.floor((n - 1) / 4);
+    s.samples.tree_fds.quarter_samples = Math.floor(n / 4);
+    s.samples.root_fds[key] = root;
+    s.samples.tree_fds[key] = tree;
+  }), false, true);
+  for (const key of ['first_median', 'last_median']) {
+    // One extra tree value. Check both parities with a descriptor peak of 3.
+    assert.ok(missing(14400, key, 3, 1.5));
+    assert.equal(missing(14400, key, 3, 1), false);
+    assert.ok(missing(14404, key, 2, 1));
+    assert.equal(missing(14404, key, 2.5, 1), false);
+  }
+  // The last root quarter may shift by one index with no change in size.
+  assert.ok(missing(14401, 'last_median', 2, 1));
+  assert.ok(missing(14401, 'last_median', 2.5, 1));
+  assert.equal(missing(14401, 'last_median', 3, 1), false);
+  assert.ok(missing(14405, 'last_median', 3, 0));
   for (const change of [
     s => s.report.resources.samples = 1, s => s.report.node_rss.quarter_samples++,
+    s => s.report.node_rss.first_median = 0, s => s.report.window_processes.first_median = 0,
+    s => s.report.window_rss.first_median = 1.25, s => s.report.window_rss.first_median = '1',
+    s => s.report.window_rss.failure = true,
+    s => s.samples.root_fds.first_median = 2, s => s.samples.root_fds.last_median = 2,
+    s => { s.samples.root_fds.quarter_samples--; s.samples.root_fds.last_median = 1.5; },
     s => s.report.window_rss.quarter_samples--, s => s.report.window_processes.quarter_samples++,
     s => s.samples.root_fds.quarter_samples -= 2, s => s.samples.tree_fds.quarter_samples--,
     s => s.samples.tree_fds.last_median = s.samples.peak_fds + 1,
     s => s.children.reaped++, s => s.children.exits['0']--,
+    s => s.children.reaped = s.children.exits['0'] = s.children.checked_ns + 1,
     s => s.children.exits = { '00': 2 }, s => s.children.exits = { '256': 2 },
   ]) assert.equal(accepts(altered(original, e => change(e.stability)), false, true), false, String(change));
 });
@@ -1540,6 +1956,43 @@ test('Windows summary rechecks the original job, transfer and receipt even in a 
     ]) assert.throws(() => show(override));
     result.checks.find(c => c.id === 'windows').evidence.cases++;
     assert.throws(() => show());
+  }
+});
+
+test('G12 distinguishes completed producers from unavailable core and stability downloads', t => {
+  const dir = temporary(t);
+  for (const [job, download, expected] of [
+    ['success', 'skipped', 'BLOCKED'], ['success', 'cancelled', 'BLOCKED'],
+    ['success', 'failure', 'FAIL'], ['success', undefined, 'FAIL'], ['success', 'unknown', 'FAIL'],
+    ['failure', 'skipped', 'FAIL'], ['cancelled', 'skipped', 'BLOCKED'],
+    ['skipped', 'skipped', 'NOT_RUN'], ['skipped', 'failure', 'FAIL'],
+    [undefined, 'success', 'FAIL'], ['unknown', 'success', 'FAIL'],
+  ]) for (const id of ['core', 'stability']) {
+    const input = { ...workflow(), INCLUDE_STABILITY: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch',
+      [id === 'core' ? 'CORE_OUTCOME' : 'STABILITY_OUTCOME']: job };
+    const steps = JSON.parse(input.STEP_RESULTS);
+    if (download === undefined) delete steps[id];
+    else steps[id].outcome = download;
+    input.STEP_RESULTS = JSON.stringify(steps);
+    const step = workflowSteps(input, true)[id];
+    assert.equal(step.outputs, undefined);
+    const result = report(true, false, '', { [id]: step.outcome });
+    assert.deepEqual(result.checks.find(c => c.id === id), { id, status: expected });
+    const release = id === 'core' && expected === 'NOT_RUN' ? 'BLOCKED' : expected;
+    assert.equal(result.releaseChecks.find(c => c.id.startsWith('A29 ')).status, release);
+    if (id === 'stability') assert.equal(result.coverage.acceptance.A29, release);
+    else assert.equal(result.coverage, undefined);
+    const bytes = JSON.stringify(result);
+    writeFileSync(join(dir, 'result.json'), bytes);
+    writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+    const publish = () => publishFixture(dir, { ...input, REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' });
+    if (download === 'unknown') {
+      assert.throws(publish, new RegExp('Unknown workflow outcome: ' + id));
+      continue;
+    }
+    const summary = publish();
+    assert.ok(summary.includes('| ' + id + ' | ' + expected + ' |'));
+    assert.ok(summary.includes('| A29 two-hour stability on candidate | ' + release + ' |'));
   }
 });
 

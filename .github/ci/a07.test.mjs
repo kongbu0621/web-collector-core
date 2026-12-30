@@ -8,6 +8,7 @@ import { join, resolve, sep } from 'node:path';
 import { setImmediate as turn } from 'node:timers/promises';
 import { versions as installedVersions } from '../../dist/index.js';
 import { readReviewKey, signReceipt } from '../../scripts/practice-key.mjs';
+import { PracticeFiles } from '../../scripts/practice-files.mjs';
 import { prepareLive, prepareOutput } from '../../scripts/practice-output.mjs';
 import { checkPracticeRuntime, checkPracticeVersions, permission } from '../../scripts/practice-permission.mjs';
 import { checkedOutcome, evaluate, renderSummary } from './report.mjs';
@@ -390,6 +391,34 @@ test('A07 rechecks the candidate before key access and after signing before the 
     assert.equal(checks, mode === 'before' ? 1 : 2);
     assert.equal(open.mock.calls.filter(c => c.arguments[0] === key).length, Number(mode !== 'before'));
     assert.equal(signing.mock.callCount(), Number(mode !== 'before'));
+  }
+});
+
+test('A07 permits new trials only until the reviewed run list is fixed for signing', t => {
+  if (process.platform !== 'linux') return;
+  mockAuthority(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(time(86400000)) });
+  const root = fs.mkdtempSync(join(fs.realpathSync(tmpdir()), 'practice-runs-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const key = join(root, 'key');
+  fs.writeFileSync(key, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+  for (const changeAt of [0, 1, 2]) {
+    const dir = fs.mkdtempSync(join(root, 'runs-')), files = new PracticeFiles();
+    files.trackDirectory(dir);
+    const names = plan.map((_, i) => 'run-' + i).reverse();
+    for (const name of names) {
+      fs.mkdirSync(join(dir, name));
+      files.recheck();
+    }
+    files.trackDirectory(dir, names);
+    let checks = 0;
+    const issue = () => signReceipt(example(), digest('private report'), key, () => {
+      if (++checks === changeAt) fs.mkdirSync(join(dir, 'unreviewed'));
+      files.recheck();
+    });
+    if (changeAt) assert.throws(issue, /Practice runs changed/);
+    else assert.deepEqual(check(issue()), card());
+    assert.equal(checks, changeAt || 2);
   }
 });
 

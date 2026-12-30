@@ -90,6 +90,49 @@ test('A30 matches unknown archive identities across nested copies', () => {
     assert.throws(() => review(change), /Conflicting archive identity/);
 });
 
+test('A30 checks the notices of repeated unreviewed archives without approving them', () => {
+  const path = 'node_modules/minimatch', nested = 'node_modules/cheerio/' + path;
+  const jobs = new Map();
+  for (const platform of platforms) {
+    const deps = installation(platform, rows => {
+      changeMinimatch(rows);
+      rows.push({ ...rows.find(r => r.path === path), path: nested });
+    });
+    const files = observed(deps);
+    const check = (first, second, seen) => reviewConsumer(deps, platform, {
+      platform, packages: { ...files, [path]: first, [nested]: second },
+    }, seen);
+    const first = files[path];
+    const other = [{ ...first[0], sha256: sha('different') }];
+    assert.equal(check(first, structuredClone(first), jobs).status, 'BLOCKED');
+    assert.equal(check([], []).status, 'BLOCKED');
+    assert.throws(() => check(first, []), /Installed notices/);
+    assert.throws(() => check(other, first), /Installed notices/);
+    assert.throws(() => check(other, other, jobs), /Installed notices/);
+    for (const names of [['NOTICE', 'LICENSE'], ['node_modules/child/LICENSE'], ['bad\0/NOTICE']]) {
+      const bad = names.map(name => ({ name, sha256: sha(name) }));
+      assert.throws(() => check(bad, bad));
+    }
+  }
+});
+
+test('A30 omits compatible descendants only under omitted ancestors', () => {
+  for (const platform of platforms) {
+    const hidden = 'node_modules/fsevents';
+    const visible = 'node_modules/web-collector-core';
+    const leaf = 'node_modules/boolbase';
+    const testTree = (parent, installed) => withNotices(installation(platform, rows => {
+      const copy = rows.find(row => row.path === leaf);
+      for (const path of [parent + '/' + leaf, parent + '/' + leaf + '/' + leaf])
+        rows.push({ ...copy, path, installed });
+    }), platform);
+    assert.equal(testTree(hidden, false).status, 'BLOCKED');
+    assert.equal(testTree(visible, true).status, 'BLOCKED');
+    assert.throws(() => testTree(hidden, true), /Missing consumer parent/);
+    assert.throws(() => testTree(visible, false), /platform packages/);
+  }
+});
+
 test('Installed licence notices exactly match pinned archives including nested terms and optional binaries', () => {
   const data = JSON.parse(execFileSync(process.execPath, ['scripts/verify-dependencies.mjs']));
   checkInventory(data);
@@ -131,7 +174,8 @@ function withNotices(deps, platform) {
     if (Object.hasOwn(files,row.path) && !files[row.path]) {
       const owner = packages.find(([, pin]) => pin.integrity === row.integrity);
       const delta = catalog.differences.find(p => p.integrity === row.integrity);
-      files[row.path] = owner ? source[owner[0]] : delta ? catalog.packages[delta.path] : [];
+      const copy = deps.differences.find(pin => pin.integrity === row.integrity && files[pin.path]);
+      files[row.path] = owner ? source[owner[0]] : delta ? catalog.packages[delta.path] : copy ? files[copy.path] : [];
     }
   }
   return reviewConsumer(deps, platform, {platform, packages: files});
@@ -412,6 +456,21 @@ test('Consumer notice traversal only skips separately inventoried dependency roo
   assert.throws(check, /Unlisted installation/);
 });
 
+test('A30 compares repeated archive notices on disk before issuing the installation report', t => {
+  const { check, dir, path, leaf, lock } = installedFixture(t);
+  const copy = 'node_modules/@scope/leaf';
+  lock.packages[copy] = { ...leaf };
+  mkdirSync(join(dir, copy, 'doc'), { recursive: true });
+  writeFileSync(join(dir, copy, 'package.json'), JSON.stringify(leaf));
+  const file = join(dir, copy, 'doc/LICENSE.md');
+  assert.throws(check, /Installed notices/);
+  writeFileSync(file, 'different');
+  assert.throws(check, /Installed notices/);
+  writeFileSync(file, 'abc');
+  const { packages } = check().consumerNotices;
+  assert.deepEqual(packages[copy], packages[path]);
+});
+
 test('Consumer installation reads nested notices from disk and verifies the registry before reporting', t => {
   const { check, dir, path, file, leaf } = installedFixture(t);
   const first = check();
@@ -439,6 +498,35 @@ test('Consumer installation reads nested notices from disk and verifies the regi
     symlinkSync(join(dir, path, 'package.json'), file);
     assert.throws(check, /Linked installed entry/);
   }
+});
+
+test('A30 compares installed notices and native presence before reporting a verified inventory', t => {
+  const root = mkdtempSync(join(tmpdir(), 'collector-reviewed-source-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const owner = 'node_modules/ansi-regex';
+  const project = { name: 'fixture', version: '1.0.0', license: 'MIT', private: true,
+    dependencies: { 'ansi-regex': lock.packages[owner].version }, devDependencies: {} };
+  const pins = { '': project, [owner]: lock.packages[owner] };
+  const inspect = () => {
+    writeFileSync(join(root, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3,
+      name: project.name, version: project.version, packages: pins }));
+    return JSON.parse(execFileSync(process.execPath, [join(process.cwd(), 'scripts/verify-dependencies.mjs')],
+      { cwd: root, stdio: 'pipe' }));
+  };
+  writeFileSync(join(root, 'package.json'), JSON.stringify(project));
+  copyFileSync('browsers.lock.json', join(root, 'browsers.lock.json'));
+  mkdirSync(join(root, owner), { recursive: true });
+  for (const name of ['package.json', 'license']) copyFileSync(join(owner, name), join(root, owner, name));
+  const before = inspect();
+  assert.equal(before.status, 'INVENTORY_VERIFIED');
+  writeFileSync(join(root, owner, 'license'), 'changed');
+  assert.throws(inspect, /Installed notices/);
+  copyFileSync(join(owner, 'license'), join(root, owner, 'license'));
+  assert.deepEqual(inspect(), before);
+  const binary = process.platform === 'win32' ? 'node_modules/impit-win32-x64-msvc' :
+    'node_modules/impit-linux-' + process.arch + '-gnu';
+  pins[binary] = lock.packages[binary];
+  assert.throws(inspect, /platform packages/);
 });
 
 test('Dependency evidence rejects conflicting package fields and non-integer source counts', t => {

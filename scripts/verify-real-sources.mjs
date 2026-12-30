@@ -158,7 +158,7 @@ async function main() {
     if (stop(row)) break;
   }
   stage = 'evidence';
-  assert.deepEqual(readdirSync(join(data_dir, 'runs')).sort(), samples.map(s => s.run_id).sort());
+  files.trackDirectory(join(data_dir, 'runs'), samples.map(s => s.run_id));
   verifyCheckout(head);
   assert.deepEqual(inputs(), before);
   checkCandidate();

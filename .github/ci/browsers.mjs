@@ -7,9 +7,8 @@ import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { verifyCheckout } from './checkout.mjs';
 import { buildDigest, runFiles, testsDigest } from './core.mjs';
 import { checkFiles, decodeText, sha, withEvidenceFiles } from './evidence.mjs';
+import { checkProbes } from './consumer-report.mjs';
 import policy from './pr21.json' with { type: 'json' };
-
-const selected = { chromium: 'chromium-headless', camoufox: 'camoufox' };
 
 function inventory(platform) {
   assert.ok(['linux-x64', 'linux-arm64'].includes(platform));
@@ -30,18 +29,15 @@ export function browserInputs(head, run, platform) {
 }
 
 export function checkBrowsers(report, expected, attempt, cases, tap) {
+  assert.deepEqual(Object.keys(report).sort(), ['attempt', 'consumer', 'hashes', 'inputs', 'probes'],
+    'Unexpected browser report fields');
   assert.deepEqual(report.inputs, expected, 'Browser job tested different inputs');
   assert.match(report.attempt, /^[1-9]\d*$/);
   assert.match(attempt, /^[1-9]\d*$/);
   assert.ok(BigInt(report.attempt) <= BigInt(attempt), 'Future browser attempt');
   const lock = JSON.parse(inventory(expected.platform));
   assert.equal(lock.platform, expected.platform);
-  assert.deepEqual(Object.keys(report.probes).sort(), Object.keys(selected).sort(), 'Unexpected browser probes');
-  for (const [name, build] of Object.entries(selected)) {
-    const pin = lock.builds[build];
-    assert.deepEqual(report.probes[name], { build, version: pin.version, archive: pin.archive_sha256,
-      launch: true, guard: true }, 'Missing or inconsistent ' + name + ' probe');
-  }
+  checkProbes(report.probes, lock);
   assert.deepEqual(report.hashes, { cases: sha(cases), tap: sha(tap) });
   const counts = checkFiles(expected.files, cases, tap, policy.browserFiles);
   assert.ok(counts.tests >= policy.browserTests, 'Below browser regression baseline');

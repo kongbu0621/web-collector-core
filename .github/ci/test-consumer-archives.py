@@ -10,17 +10,21 @@ import tarfile
 import tempfile
 
 
-def package(root, name, **fields):
+def package(root, name, *, files=(), **fields):
     raw = json.dumps(dict(name=name, version='1.0.0', license='MIT', **fields)).encode()
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode='w:gz') as archive:
         entry = tarfile.TarInfo('package/package.json')
         entry.size = len(raw)
         archive.addfile(entry, io.BytesIO(raw))
+        for path in files:
+            entry = tarfile.TarInfo('package/' + path)
+            entry.size = 1
+            archive.addfile(entry, io.BytesIO(b'x'))
     digest = hashlib.sha512(buf.getvalue())
     (root / (digest.hexdigest() + '.tgz')).write_bytes(buf.getvalue())
     return dict(version='1.0.0', license='MIT', **fields,
-                resolved=f'https://registry.npmjs.org/{name}/-/{name}-1.0.0.tgz',
+                resolved=f'https://registry.npmjs.org/{name}/-/{name.split("/")[-1]}-1.0.0.tgz',
                 integrity='sha512-' + base64.b64encode(digest.digest()).decode())
 
 
@@ -37,17 +41,38 @@ with tempfile.TemporaryDirectory() as directory:
                 child: package(root, 'child', os=['!darwin'], cpu=['any']),
                 binary: package(root, 'binary', os=['linux'], cpu=['x64'], libc=['!musl']),
                 peer: package(root, 'peer'), extra: package(root, 'addon')}
-    lock = dict(name='example', packages=packages)
+    parent = 'node_modules/@sample/node_modules'
+    packages[parent] = package(root, '@sample/node_modules')
+    packages['node_modules/@appnode_modules/leaf'] = package(root, '@appnode_modules/leaf')
+    lock = dict(name='example', version='1.0.0', packages=packages)
+    for reserved in ['node_modules', 'NODE_MODULES', 'favicon.ico', '_leaf', '-leaf']:
+        key = 'node_modules/' + reserved
+        packages[key] = package(root, reserved)
+        (root / 'package-lock.json').write_text(json.dumps(lock))
+        result = subprocess.run([*command, '--output', 'invalid.json'], cwd=root, capture_output=True, text=True)
+        assert result.returncode and key in result.stderr and not (root / 'invalid.json').exists(), result
+        del packages[key]
+    for name in ['@demo/_leaf', '@demo/-leaf', 'leaf..name']:
+        packages['node_modules/' + name] = package(root, name)
+    descendant = binary + '/' + child
+    packages[descendant] = packages[child]
     (root / 'package-lock.json').write_text(json.dumps(lock))
     docs = root / 'docs/evidence'
     docs.mkdir(parents=True)
     subprocess.run([*command, '--output', 'docs/evidence/v01-npm-notices.json'], cwd=root, check=True)
 
-    def check(omitted=(), excluded=(), options=(), error=None, with_extra=False, orphan=False):
+    def check(omitted=(), excluded=(), options=(), error=None, with_extra=False, orphan=False, scoped=False):
         excluded = sorted(excluded) if with_extra else sorted([*excluded, extra])
         rows = [dict(path=p, version=v['version'], license=v['license'], integrity=v['integrity'], installed=p not in omitted)
                 for p, v in sorted(packages.items()) if p and p not in excluded]
         changes = []
+        if scoped:
+            path = parent + '/node_modules/@node_modules/leaf'
+            pin = package(root, '@node_modules/leaf')
+            fields = dict(path=path, version=pin['version'], license=pin['license'], integrity=pin['integrity'])
+            rows.append(dict(**fields, installed=True))
+            rows.sort(key=lambda row: row['path'])
+            changes.append(dict(**fields, sourceVersion=None))
         if orphan:
             path = 'node_modules/missing/' + binary
             pin = packages[binary]
@@ -70,18 +95,116 @@ with tempfile.TemporaryDirectory() as directory:
 
     check(options=['--output', 'docs/evidence/v01-consumer-notices.json'])
     check()
-    check(omitted=[binary], options=['--platform', 'win32-x64'])
-    check(omitted=[binary], options=['--platform', 'win32-x64', '--output', 'invalid.json'],
+    # Reject conflicting evidence before writing a replacement inventory,
+    # including decimal spellings which would round to the correct integer.
+    consumer = root / 'consumer.json'
+    valid = consumer.read_text()
+    count = str(json.loads(valid)['consumerDependencies']['locked'])
+    for invalid in ['\ufeff' + valid, '{"failure":true,' + valid[1:], '{"review":{"status":"FAIL"},' + valid[1:],
+                    '{"status":"PASS",' + valid[1:], '{"files":1,' + valid[1:],
+                    *(valid.replace('"locked": ' + count, '"locked": ' + count + suffix)
+                      for suffix in ['.0', 'e0', '.0000000000000001'])]:
+        assert invalid != valid
+        consumer.write_text(invalid, encoding='utf-8')
+        result = subprocess.run([*command, '--consumer', 'consumer.json', '--output', 'invalid.json'],
+                                cwd=root, capture_output=True)
+        assert result.returncode and not (root / 'invalid.json').exists(), result
+    policy = json.loads(Path('.github/ci/pr21.json').read_bytes())
+    full = dict(json.loads(valid), package='example-1.0.0.tgz', sha256='0' * 64, inspectedRuns=18,
+                files=100, buildFiles=20, assets=5 + policy['schemas'], checks=policy['consumer'])
+    for edit in [{}, {'inspectedRuns': 22}, {'checks': full['checks'][:-1]}, {'failure': True},
+                 {'files': True}, {'package': 'other.tgz'}, {'sha256': 'wrong'}]:
+        consumer.write_text(json.dumps(dict(full, **edit)))
+        result = subprocess.run([*command, '--consumer', 'consumer.json'], cwd=root, capture_output=True)
+        assert (result.returncode == 0) == (not edit), result
+    check(scoped=True, options=['--output', 'scoped.json'])
+    scoped = json.loads((root / 'scoped.json').read_bytes())
+    owner = parent + '/node_modules/@node_modules/leaf'
+    assert list(scoped['manifests']) == [owner] and scoped['packages'] == {owner: []}
+    # The installer must accept this exact archive index after review.
+    subprocess.run(['node', '--input-type=module', '-e', """
+        import { checkConsumerNoticeIndex } from './scripts/dependency-notices.mjs';
+        import { readFileSync } from 'node:fs';
+        import assert from 'node:assert/strict';
+        const catalog = JSON.parse(readFileSync(0));
+        checkConsumerNoticeIndex(catalog);
+        const [owner] = Object.keys(catalog.packages);
+        for (const invalid of [null, {}, [null]]) {
+          catalog.packages[owner] = invalid;
+          assert.throws(() => checkConsumerNoticeIndex(catalog));
+        }
+        delete catalog.packages[owner];
+        assert.throws(() => checkConsumerNoticeIndex(catalog));
+    """], check=True, input=(root / 'scoped.json').read_bytes())
+    check(omitted=[binary, descendant], options=['--platform', 'win32-x64'])
+    check(omitted=[binary], options=['--platform', 'win32-x64'], error='consumer omissions')
+    check(omitted=[binary, descendant], options=['--platform', 'win32-x64', '--output', 'invalid.json'],
           orphan=True, error='Missing consumer parent')
     check(omitted=[binary], error='consumer omissions')
     check(omitted=[child], error='consumer omissions')
     check(with_extra=True, options=['--output', 'invalid.json'], error='Dependency range addon')
     for path, error in [(child, 'consumer dependency: child'), (binary, 'native dependency'), (loader, 'direct dependency'),
                         (peer, 'Missing peer')]:
-        check(excluded=[path], options=['--output', 'invalid.json'], error=error)
+        check(excluded=[path, descendant] if path == binary else [path], options=['--output', 'invalid.json'], error=error)
+    # A top-level installation can belong exclusively to an optional branch.
+    # When another importer needs the same copy it must remain installed.
+    host, shared = 'node_modules/host', 'node_modules/shared'
+    packages[host] = package(root, 'host', os=['darwin'], dependencies={'shared': '1.0.0'})
+    packages[shared] = package(root, 'shared')
+    packages['']['optionalDependencies'] = {'host': '1.0.0'}
+    for shared_elsewhere in [False, True]:
+        if shared_elsewhere:
+            packages['']['optionalDependencies']['shared'] = '1.0.0'
+        (root / 'package-lock.json').write_text(json.dumps(lock))
+        subprocess.run([*command, '--output', f'branch-{shared_elsewhere}.json'], cwd=root, check=True)
+        (docs / 'v01-npm-notices.json').write_bytes((root / f'branch-{shared_elsewhere}.json').read_bytes())
+        expected = [host] if shared_elsewhere else [host, shared]
+        check(omitted=expected, options=['--output', f'checked-{shared_elsewhere}.json'])
+        check(omitted=[host, shared] if shared_elsewhere else [host],
+              options=['--output', 'invalid.json'], error='consumer omissions')
+    # A required, incompatible child removes an optional parent, but not
+    # a helper which is still required outside the optional branch.
+    packages[host] = package(root, 'host', dependencies={'shared': '1.0.0', 'leaf': '1.0.0'})
+    leaf = 'node_modules/leaf'
+    packages[leaf] = package(root, 'leaf', os=['darwin'])
+    (root / 'package-lock.json').write_text(json.dumps(lock))
+    subprocess.run([*command, '--output', 'reverse.json'], cwd=root, check=True)
+    (docs / 'v01-npm-notices.json').write_bytes((root / 'reverse.json').read_bytes())
+    check(omitted=[host, leaf], options=['--output', 'checked-reverse.json'])
+    check(omitted=[host, leaf, shared], options=['--output', 'invalid.json'], error='consumer omissions')
+    check(omitted=[leaf], options=['--output', 'invalid.json'], error='consumer omissions')
+    # npm removes the shadowed dependency from its lock, while the tarball
+    # still declares it. A project may also have only optional imports.
+    packages[host] = package(root, 'host', dependencies={'shared': '9.0.0'}, optionalDependencies={'shared': '1.0.0'})
+    del packages[host]['dependencies']
+    packages['']['dependencies']['shared'] = '9.0.0'
+    (root / 'package-lock.json').write_text(json.dumps(lock))
+    subprocess.run([*command, '--output', 'override.json'], cwd=root, check=True)
+    (docs / 'v01-npm-notices.json').write_bytes((root / 'override.json').read_bytes())
+    check(omitted=[leaf], options=['--output', 'checked-override.json'])
     # The source lock alone cannot turn a required peer into an optional one.
     packages[loader]['peerDependenciesMeta']['peer'] = {'optional': True}
     (root / 'package-lock.json').write_text(json.dumps(lock))
     result = subprocess.run([*command, '--output', 'invalid.json'], cwd=root, capture_output=True, text=True)
     assert result.returncode and 'source manifest mismatch' in result.stderr
     assert not (root / 'invalid.json').exists()
+
+    # Match noticesFor's ASCII case folding and UTF-16 filename order.
+    names = ['docs/node_modules/NOTICE', '\U0001f600/LICENSE', '\ue000/NOTICE']
+    files = [*reversed(names), 'L\u0130CENSE', 'node_modules/nested/LICENSE']
+    packages = {'': lock['packages'][''], loader: package(root, 'loader', files=files)}
+    lock['packages'] = packages
+    (root / 'package-lock.json').write_text(json.dumps(lock))
+    subprocess.run([*command, '--output', 'unicode.json'], cwd=root, check=True)
+    notes = json.loads((root / 'unicode.json').read_bytes())['packages'][loader]
+    assert [row['name'] for row in notes] == names
+    for path, pin in [(loader, dict(packages[loader], name='other')), (loader, dict(packages[loader], optional='false')),
+                      ('node_modules/missing/' + loader, packages[loader])]:
+        invalid = dict(lock, packages={'': packages[''], path: pin})
+        (root / 'package-lock.json').write_text(json.dumps(invalid))
+        result = subprocess.run([*command, '--output', 'invalid.json'], cwd=root, capture_output=True)
+        assert result.returncode and not (root / 'invalid.json').exists(), result
+    packages[loader] = package(root, 'loader', optionalDependencies={'-bad': '*'})
+    (root / 'package-lock.json').write_text(json.dumps(lock))
+    result = subprocess.run([*command, '--output', 'invalid.json'], cwd=root, capture_output=True, text=True)
+    assert result.returncode and 'optionalDependencies' in result.stderr and not (root / 'invalid.json').exists()
