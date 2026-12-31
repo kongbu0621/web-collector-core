@@ -70,13 +70,23 @@ GX10 重新解析并安装后，从原包重建的清单与该次 Linux 汇总�
 
 [PR #40 验收 52571664794](https://github.com/kongbu0621/web-collector-core/actions/runs/52571664794) 中，Linux 和 Windows 安装均解析到 `minimatch@11.0.31`，与前一版本的运行依赖、Node 版本要求和许可文件摘要一致。
 
-当前消费端清单只接受 `minimatch@11.0.31` 和 `@isaacs/nonrecursive-glob-match@1.1.14` 及其对应的 SHA-512，源码锁仍分别为 `11.0.12` 和 `1.1.0`。本清单用于验收，不能固定将来安装的间接版本。消费方需要重复构建时，应保留自己首次验证通过的锁文件，之后用 `npm ci` 复装。
+当前消费端清单只接受 `minimatch@11.0.31` 和 `@isaacs/nonrecursive-glob-match@1.1.15` 及其对应的 SHA-512，源码锁仍分别为 `11.0.12` 和 `1.1.0`。本清单用于验收，不能固定将来安装的间接版本。消费方需要重复构建时，应保留自己首次验证通过的锁文件，之后用 `npm ci` 复装。
 
 [PR #42 验收 52287538096](https://github.com/kongbu0621/web-collector-core/actions/runs/52287538096) 中，Linux 两次干净安装和 Windows 原生安装均解析到 `adm-zip@0.6.2`，触发 A30 阻塞。按三份安装记录核对源码锁与消费端差异，新增差异只有该包。两个版本的原包均未声明运行依赖，MIT 的 `LICENSE` 内容一致，包内代码有变动。消费端清单已更新，源码锁仍使用 `0.6.1`。原运行的阻塞结论保留。
 
 [PR #42 验收 52295627696](https://github.com/kongbu0621/web-collector-core/actions/runs/52295627696) 中，Windows 安装仍解析到 `adm-zip@0.6.2`，两次 Linux 安装解析到 `0.6.3`，该次 A30 保留 BLOCKED。复核两版原包后确认 MIT 许可文件内容一致，均无运行依赖，代码和类型声明有变化。当前消费端清单只接受 `0.6.3` 及其对应的 SHA-512，源码锁仍为 `0.6.1`。
 
 [PR #45 验收 52678771874](https://github.com/kongbu0621/web-collector-core/actions/runs/52678771874) 和[主干验收 52680426073](https://github.com/kongbu0621/web-collector-core/actions/runs/52680426073) 的 6 份 Linux 与 Windows 安装记录均解析到 `electron-to-chromium@1.5.516`。对照 `1.5.515` 原包，变化仅涉及版本号及 Electron `45.8.3` 与 Chromium `156.0.8078.159` 的双向映射。两版均无运行依赖，入口代码和 ISC 许可文件一致。6 份记录重建的清单逐字节一致。消费端清单已更新至 `1.5.516`，源码锁仍为 `1.5.506`。两次验收的 A30 阻塞结论保留。
+
+在 GX10 上干净安装[主干验收 52767812648](https://github.com/kongbu0621/web-collector-core/actions/runs/52767812648) 的原包时，重新解析的 3 个间接依赖与原归档不同。原归档的 A30 结论仅适用于当时的安装树。更新前的清单对这次新安装返回 BLOCKED。
+
+| 间接依赖 | 原归档版本 | 本次安装版本 | 原包差异 |
+| --- | --- | --- | --- |
+| `@isaacs/nonrecursive-glob-match` | 1.1.14 | 1.1.15 | 模块代码、类型声明和源映射 |
+| `electron-to-chromium` | 1.5.516 | 1.5.517 | Electron 与 Chromium 的完整版本映射 |
+| `node-releases` | 2.0.71 | 2.0.72 | Node.js 发布数据 |
+
+逐对核对原包后，三个包的 package.json 均只有版本号变化。对应的 BlueOak-1.0.0、ISC 和 MIT 许可文件逐字节一致。消费端清单更新这三组版本和 SHA-512，源码锁不变。各平台仍须按实际安装结果独立复核。
 
 ## 需要单独复核的依赖
 
