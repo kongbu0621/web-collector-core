@@ -139,9 +139,9 @@
     {
       "path": "node_modules/@isaacs/nonrecursive-glob-match",
       "sourceVersion": "1.1.0",
-      "version": "1.1.14",
+      "version": "1.1.15",
       "license": "BlueOak-1.0.0",
-      "integrity": "sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q=="
+      "integrity": "sha512-k5L4bTNYePBv0vodIwXOLYyhJRHKI+V0imNgqVNZSAPf7m7Lsrt+4LwmiPAUAkFeNl/d5/V9c59S/IPSreedNg=="
     },
     {
       "path": "node_modules/@tokenizer/token",
@@ -195,9 +195,9 @@
     {
       "path": "node_modules/electron-to-chromium",
       "sourceVersion": "1.5.506",
-      "version": "1.5.516",
+      "version": "1.5.517",
       "license": "ISC",
-      "integrity": "sha512-qcVQGedSRCTGwKH73iaJeqt8zolKv69/exvw/V3bQrXvsMdlHtN39bQyXd9VbiqnItnpdrpB4Bod6+YSJHIRXg=="
+      "integrity": "sha512-xLabu7/GolFWpERFLb/RNIVTAsOEmMfWHcCwFnv0I5yqs9O5FMpMxrmSiceqan+qmqLP9JxM9BLVB0TCzVGAqw=="
     },
     {
       "path": "node_modules/lru-cache",
@@ -216,9 +216,9 @@
     {
       "path": "node_modules/node-releases",
       "sourceVersion": "2.0.69",
-      "version": "2.0.71",
+      "version": "2.0.72",
       "license": "MIT",
-      "integrity": "sha512-cStaBkGexA4a3nKGgUOEwSMTmRkRtj6KQGFAPpa/erYWTA72Hkc63mAP1pAC+TA96cdXdGbX5mKDojzdqRR1Kg=="
+      "integrity": "sha512-DfKVDIpTT6idibqkOHHrgDpjY30KNm2NDr1i4pTFwDxkhS4C+9ydkx0IAV9WVMYc5kBtCsNTgTc2BXPcdRELDw=="
     },
     {
       "path": "node_modules/stream-chain",
