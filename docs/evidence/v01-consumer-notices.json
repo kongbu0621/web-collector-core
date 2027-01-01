@@ -55,6 +55,12 @@
         "sha256": "fd3a263fe19ed8faa9068b43abaebafc02c77897b0c6fc09abc04bb592e5f16e"
       }
     ],
+    "node_modules/domhandler": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
     "node_modules/electron-to-chromium": [
       {
         "name": "LICENSE",
@@ -193,6 +199,13 @@
       "integrity": "sha512-IG9v1v4TDMba/t3JZ1D1z1N+t2WIkFg3OnHbYwKR0tgbFbDK86BjYKUF1tPV4AzSESzvrSEDCPHvNs6oL5oyww=="
     },
     {
+      "path": "node_modules/domhandler",
+      "sourceVersion": "6.0.1",
+      "version": "6.0.2",
+      "license": "BSD-2-Clause",
+      "integrity": "sha512-eLQaAZDHls4c867VNc6AVLVJA7gHrfPZ3luDgMcAMTcvIMKgurOc3C9RXK9iSIbpx++4S935zfbKklHRxu2YFQ=="
+    },
+    {
       "path": "node_modules/electron-to-chromium",
       "sourceVersion": "1.5.506",
       "version": "1.5.518",
@@ -306,6 +319,11 @@
       }
     },
     "node_modules/caniuse-lite": {},
+    "node_modules/domhandler": {
+      "dependencies": {
+        "domelementtype": "^3.0.0"
+      }
+    },
     "node_modules/electron-to-chromium": {},
     "node_modules/lru-cache": {},
     "node_modules/minimatch": {

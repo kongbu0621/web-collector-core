@@ -9,7 +9,7 @@ import { decodeJson } from './install-browsers.mjs';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 export const npmNoticePins = Object.freeze({
   'v01-npm-notices.json': '333323bba6eb0382e0758baac813d2916328815dfc4fdffe93a4fb94d443f111',
-  'v01-consumer-notices.json': '4514ca7e40f6bce64921f3fe062db8604790898d0ef1c2f9f8be31bc9589ce2c',
+  'v01-consumer-notices.json': 'a852f6c8b492695e03109be95185973e2bfb0af5d83240210f4d0086113564b8',
 });
 
 export function checkNotices(files) {
