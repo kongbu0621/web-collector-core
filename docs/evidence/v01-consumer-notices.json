@@ -173,9 +173,9 @@
     {
       "path": "node_modules/baseline-browser-mapping",
       "sourceVersion": "2.11.43",
-      "version": "2.11.46",
+      "version": "2.11.47",
       "license": "Apache-2.0",
-      "integrity": "sha512-Jk24mGVzPSBapc3c6BQYCfVl0utM/TSF2m45rv7N751py9N6Xyfu+gDyAXEUxxREstjLmpCgHq4ucYuQaP9BQQ=="
+      "integrity": "sha512-DgQO4E9pKdgLSv5X5TutYIdi6tAgKmOPYHSw3QIIrGcJwuLRk6RiPSjiwhX99KLmXpJ8PCwRh4ROJAMedCgIWQ=="
     },
     {
       "path": "node_modules/brace-expansion",
@@ -187,9 +187,9 @@
     {
       "path": "node_modules/browserslist",
       "sourceVersion": "4.29.6",
-      "version": "4.30.0",
+      "version": "4.30.1",
       "license": "MIT",
-      "integrity": "sha512-t4ozzUM4hG9tl8A7aKwCVFmXBSbKDkYeduivsnuYQ50ZremInN4uYkxAq4AnwqLxOp03cC4cMf3Dl2VkCxOUEQ=="
+      "integrity": "sha512-HgwQ8fqZzW2wTpHVOL9I2NB+cCNtwqidQvnFWLsGCCJv/un56bk1Wzh2fHJRsqtPxp7r88VqAW4Ktx7cXbvSKg=="
     },
     {
       "path": "node_modules/caniuse-lite",
@@ -311,11 +311,11 @@
     },
     "node_modules/browserslist": {
       "dependencies": {
-        "baseline-browser-mapping": "^2.11.45",
+        "baseline-browser-mapping": "^2.11.46",
         "caniuse-lite": "^1.0.30001835",
-        "electron-to-chromium": "^1.5.513",
-        "node-releases": "^2.0.70",
-        "update-browserslist-db": "^1.4.0"
+        "electron-to-chromium": "^1.5.517",
+        "node-releases": "^2.0.72",
+        "update-browserslist-db": "^1.4.1"
       }
     },
     "node_modules/caniuse-lite": {},
