@@ -73,10 +73,22 @@
         "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
       }
     ],
+    "node_modules/maxmind": [
+      {
+        "name": "LICENSE",
+        "sha256": "331f5f31c12db033665c0ffa64800d4d27a3a4d45438fe84e9cfb8cf0c3c7eb1"
+      }
+    ],
     "node_modules/minimatch": [
       {
         "name": "LICENSE.md",
         "sha256": "2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901"
+      }
+    ],
+    "node_modules/mmdb-lib": [
+      {
+        "name": "LICENSE",
+        "sha256": "331f5f31c12db033665c0ffa64800d4d27a3a4d45438fe84e9cfb8cf0c3c7eb1"
       }
     ],
     "node_modules/node-releases": [
@@ -220,11 +232,25 @@
       "integrity": "sha512-S9Si6keZAP3+JCmr+SK2GnQlSatozVlPCuiZfo5/afBiDKVBfn1f7m5W2VcAk5IgeztzvsfM7Qe8ndF4f5F+jQ=="
     },
     {
+      "path": "node_modules/maxmind",
+      "sourceVersion": "5.1.1",
+      "version": "5.1.2",
+      "license": "MIT",
+      "integrity": "sha512-Y102AXRYtfJ//w3EaDx6aFCwkuAz1feqSdJKGlTQcudWSSEdsfxuZc/Q0d4E6JkLuB5vJXhndrpjAEZSMFoZLQ=="
+    },
+    {
       "path": "node_modules/minimatch",
       "sourceVersion": "11.0.12",
       "version": "11.0.33",
       "license": "BlueOak-1.0.0",
       "integrity": "sha512-c3tJtUdqWVMukGJK5Zuw5Ch4dWm3iUYV6+dnHEiAoXedMbXpXBJiP21ZOiUOlYQmsgvORlVZih5gVlDqGQ0ddw=="
+    },
+    {
+      "path": "node_modules/mmdb-lib",
+      "sourceVersion": "3.0.5",
+      "version": "3.0.7",
+      "license": "MIT",
+      "integrity": "sha512-qcsgrWfSafJFbeJjknb4chQJ6nELr+aCb2fdbm+Vl5opHjFCC3ICXBtYRdGRcKF3k7MTDMiyhESCXoZQniwE+A=="
     },
     {
       "path": "node_modules/node-releases",
@@ -326,12 +352,19 @@
     },
     "node_modules/electron-to-chromium": {},
     "node_modules/lru-cache": {},
+    "node_modules/maxmind": {
+      "dependencies": {
+        "mmdb-lib": "3.0.7",
+        "tiny-lru": "13.1.1"
+      }
+    },
     "node_modules/minimatch": {
       "dependencies": {
         "@isaacs/nonrecursive-glob-match": "^1.1.15",
         "brace-expansion": "^5.1.6"
       }
     },
+    "node_modules/mmdb-lib": {},
     "node_modules/node-releases": {},
     "node_modules/stream-chain": {},
     "node_modules/stream-json": {
