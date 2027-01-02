@@ -88,11 +88,11 @@ const testRevisions = new Map([
     rf4: '7f757f2e438b9e014ef8b515cd24ca0c4ea9f896965da45e6906227aba2c4764',
     current: '8a93fd670a044dc973f5964ebda6b90471eb7e01d2ee1046b667ca87f37c0af4',
   }],
-  // The blocked-output tests wait for a partial record before reading the
-  // live snapshot, so they cannot poll during the first large transaction.
+  // Keep stdout blocked on a partial record. Wait for the page_result log
+  // entry after COMMIT and compare its sequence with the live snapshot.
   [join('tests', 'review-io.test.mjs'), {
     rf4: '5442a539afe31fdace681326eb92f96ab618c79155dd71c9fb04fb8a9fccd957',
-    current: '91d68e67a96488c8e2b7d0aad709f85c2551c0f2e21e9e4483289569637f3b0e',
+    current: 'c4477bd0c0c755ae6ebfc13dfec7f00ca13dc3fc41338a41234462a01acd7cac',
   }],
   // The export fixture counts the temporary writer and the read-only
   // identity handle separately. Both must close exactly once.
