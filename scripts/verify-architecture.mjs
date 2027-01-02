@@ -22,8 +22,12 @@ for (const path of ['package.json', 'package-lock.json']) {
   baseline.version = current.version;
   // The legacy browser lock stays byte-identical for v4 resumes. Only
   // platform-specific browser inventories are additional package assets.
-  if (path === 'package.json') baseline.files.splice(baseline.files.indexOf('browsers.lock.json') + 1, 0,
-    'browser-locks/win32-x64.json', 'browser-locks/linux-arm64.json');
+  if (path === 'package.json') {
+    // The only description change since RF4 is removal of the development notice.
+    baseline.description = baseline.description.replace(/; v0\.1 in development$/, '');
+    baseline.files.splice(baseline.files.indexOf('browsers.lock.json') + 1, 0,
+      'browser-locks/win32-x64.json', 'browser-locks/linux-arm64.json');
+  }
   if (baseline.packages) baseline.packages[''].version = current.version;
   assert.deepEqual(current, baseline);
 }

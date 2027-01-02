@@ -193,7 +193,7 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
       browsers[files.backend] = { available: reason === null, launch_verified: true, request_guard_verified: true, version: files.version, path: files.executable, reason };
     } catch { browsers[files.backend] = unavailable(false); }
   }
-  return { schema_version: '4', milestone: 'v0.1 development', platform: process.platform, architecture: process.arch,
+  return { schema_version: '4', milestone: 'v0.1', platform: process.platform, architecture: process.arch,
     node_supported: node, versions: installed, storage_available: storage, data_directory: { checked: writable !== null, writable },
     backends: {
       impit: { version: installed.impit === 'unavailable' ? null : installed.impit ?? null, path: impitPath, available: reason === null, reason },

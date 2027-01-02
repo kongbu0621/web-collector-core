@@ -2,19 +2,21 @@
 
 独立、可复用的本地网页采集组件，面向静态页面、动态页面和结构化接口。
 
-**开发中。** 已实现 HTTP、Chromium、Camoufox、受控 auto 切换、本地会话、恢复、分页、RSS/Atom、来源适配插件、导出、清理、留存与 HTTPS 逐跳检查。发布前须完成获准真实来源、同一候选的长测、双平台原生验收及依赖和许可复核。见 [分项验收及平台矩阵](docs/v01-validation.md)。
+**[v0.1 已正式发布](https://github.com/kongbu0621/web-collector-core/releases/tag/v0.1)** · [下载安装包](https://github.com/kongbu0621/web-collector-core/releases/download/v0.1/web-collector-core-0.1.0-s54.2.tgz) · [SHA256SUMS](https://github.com/kongbu0621/web-collector-core/releases/download/v0.1/SHA256SUMS)
+
+使用 Node.js 24。请从 GitHub Release 下载并校验原包，按[安装与接入指南](docs/v01-release.md)接入 JS、TS、CLI 或 Python。包内版本为 `0.1.0-s54.2`，未发布至 npm。标签指向 `7f5b8f6`，[严格验收](https://github.com/kongbu0621/web-collector-core/actions/runs/53274539761)覆盖全部 20 项功能和 30 项验收标准。
 
 [安装、升级、跨语言调用与验收命令](docs/v01-operations.md) · [自动化 CI 与发布条件](docs/v01-ci.md) · [依赖、声明与再分发边界](docs/v01-distribution.md) · [候选包复核](docs/v01-candidate.md)
 
-**升级提示**　[PR #3 至 #20 复核](docs/review-pr3-pr20.md)修复了清理范围意外扩大、会话或导出目录错位、首条事件缺失及批量限流恢复等问题。当前开发版为 `0.1.0-s54.2`。旧暂停任务请保留原运行时完成。执行完整清理前先用 `--dry-run` 核对范围。未知调度文件会使整个任务及其导出受到保护。SDK 的[留存与清理参数](docs/v01-retention.md#sdk-参数)请使用对象自身可枚举的数据字段，使用 `sourceSchema` 预先解析来源时也一样。SDK 导出会拒绝拼错的参数，具体见[调用与升级](docs/v01-operations.md#调用与升级)。
+**升级提示**　[PR #3 至 #20 复核](docs/review-pr3-pr20.md)修复了清理范围意外扩大、会话或导出目录错位、首条事件缺失及批量限流恢复等问题。旧暂停任务请保留原运行时完成。执行完整清理前先用 `--dry-run` 核对范围。未知调度文件会使整个任务及其导出受到保护。SDK 的[留存与清理参数](docs/v01-retention.md#sdk-参数)请使用对象自身可枚举的数据字段，使用 `sourceSchema` 预先解析来源时也一样。SDK 导出会拒绝拼错的参数，具体见[调用与升级](docs/v01-operations.md#调用与升级)。
 
 内置 JSON 提取器把超出安全整数范围或转成 JavaScript 数字再写回时会变值的有限数字保留为字符串，包括编号和游标。POST 参数中的长编号请显式使用字符串。已发生舍入的历史编号需要从原始数据重新获取。
 
-当前 v0.1 开发进度见 [F01–F20 与 A01–A30 对照表](docs/v01-matrix.md)。doctor 的 path 表示 Impit 模块入口或校验并启动成功的浏览器可执行文件。诊断含本机绝对路径，对外分享前请脱敏。
+需求、实现和回归入口见 [F01–F20 与 A01–A30 对照表](docs/v01-matrix.md)。doctor 的 path 表示 Impit 模块入口或校验并启动成功的浏览器可执行文件。诊断含本机绝对路径，对外分享前请脱敏。
 
 **RF0 至 RF4 本地重构验收通过。** Linux x64 核心 607 项、真实浏览器 87 项、独立包 23 项全部通过。详见 [RF4 验收矩阵](docs/rf4-validation.md) 和[逐项执行记录](docs/evidence/rf4-validation.json)。保留本地 v4 日志，旧暂停任务须在原运行时继续。
 
-## 本地快速验证
+## 从源码快速验证
 
 需要 Node.js 24，当前实测版本为 `.nvmrc` 中的 24.24.0。依赖进入项目 `node_modules`，编译写 `dist`；下面的 HTTP 检查不安装浏览器，不需要 Python venv，不修改系统级服务。
 
@@ -43,14 +45,14 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 
 将 `/absolute/...` 替换为自己的独立缓存目录。默认安装锁定的官方 Headless Shell 和 Camoufox；不静默调用云服务或换用普通浏览器。
 
-## 第一版方向
+## v0.1 组件能力
 
 | 职责 | 技术与范围 |
 | --- | --- |
 | 主框架 | TypeScript / Node.js + Crawlee |
 | HTTP | Impit，请求控制及浏览器 HTTP/TLS 特征处理 |
 | 动态页面 | Playwright + Chromium |
-| 本地反反爬 | Camoufox、会话隔离、拦截识别、有限策略切换；第一版必做 |
+| 本地反反爬 | Camoufox、会话隔离、拦截识别、有限策略切换 |
 | 持续运行 | 队列、去重、限速、预算、取消、暂停和恢复 |
 | 对外调用 | npm 包 + CLI，版本化 JSON/NDJSON，JS/TS 与 Python 示例 |
 
@@ -97,31 +99,30 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 - [S1 验证报告](docs/validation-s1.md)：实际结果及未验收项。
 - [第三方依赖](docs/dependencies-s1.md)：固定版本及许可证。
 
-## 当前状态
+## v0.1 发布范围
 
 | 项目 | 状态 |
 | --- | --- |
-| 需求和组件边界 | 已整理入库 |
-| 开发计划 | 已整理入库 |
-| 内部职责重构 RF0–RF4 | [RF0 至 RF4 验收通过](docs/rf4-validation.md)。产品 G12 以同一候选的[严格验收](docs/v01-ci.md)为准 |
-| 源码、包配置、CLI、Schema | 开发包 0.1.0-s54.2，保留 SQLite v4 及运行绑定检查 |
+| 发布与版本管理 | [原包校验、接入验证、升级与回退](docs/v01-release.md) |
+| 内部职责重构 RF0–RF4 | [重构验收通过](docs/rf4-validation.md)，产品 G12 在发布提交通过 |
+| 源码、包配置、CLI、Schema | 原包 `0.1.0-s54.2`，保留 SQLite v4 及运行绑定检查 |
 | HTTP | [GET、HEAD、显式只读 POST 与凭据引用](docs/v01-http.md) 通过本地验证 |
 | 多来源调度 | [collectMany 与 batch](docs/v01-batch.md) 支持来源间共享并发、限速、浏览器和尝试预算 |
-| Chromium / Camoufox / auto / 本地会话 | s54 在 Linux x64 的真实浏览器回归 94/94 通过，s54.2 的双浏览器与独立包结果请按提交查看 [CI 验收报告](docs/v01-ci.md#linux-x64-双浏览器复验) |
+| Chromium / Camoufox / auto / 本地会话 | 已通过[双浏览器复验](docs/v01-ci.md#linux-x64-双浏览器复验)，浏览器需另行安装 |
 | 暂停恢复、持久预算、可选退避重试 | 已实现；本地 SQLite 日志和进程锁 |
 | HTML/JSON 分页、JSONL/JSON/CSV 导出 | 已实现并验证 |
 | RSS 2.0 / Atom 1.0 | 已实现；HTTP 条目解析，文章链接仅为元数据 |
 | 来源适配插件 | 显式本地注册、代码哈希固定、可终止 Worker；受信任代码，不是安全沙箱 |
 | HTTPS 浏览器逐跳检查 | 已实现；原生 TLS，文档/资源范围、robots、预算、限速在发送前检查 |
 | 清理与来源留存 | [正文、截图、容量和过期清理](docs/v01-retention.md)。Linux 支持终态任务清理和中断续删 |
-| 编译、单元与集成测试 | [双平台验收](docs/v01-ci.md)随提交重跑。#26 主干 Linux x64 核心 10,152 项，双浏览器 100 项，Schema 11 份。原 s54 结果见[历史记录](docs/evidence/s58.json) |
-| GX10 ARM64 | [P1 本机验收](docs/v01-operations.md#gx10-arm64-浏览器复验)单列。#26 主干原生核心 10,152 项，双浏览器 100 项，独立包 42 项 |
-| Windows x86_64 / macOS | Windows 使用[独立构建锁](browser-locks/win32-x64.json)，按当前提交的 [Windows 实机记录](docs/v01-ci.md#windows-x64-原生验收)判定。macOS NOT_RUN |
-| 真实来源反爬验收 | [#27 主干实测](docs/v01-validation.md#获准来源复核)在静态、动态及公开请求头练习取得 9/9 有效内容。新候选须重新实测并验证[签名回执](docs/v01-ci.md#a07-私有验收与签名回执)，缺少回执时 A07 保持 BLOCKED |
-| 两小时稳定性验收 | [s54 的 A29 记录](docs/v01-validation.md)覆盖 7,359.909 秒、420 页。每个新候选按[本次 Linux x64 长测](docs/v01-ci.md)判定，常规 CI 不执行 A29 |
+| 编译、单元与集成测试 | [严格运行](https://github.com/kongbu0621/web-collector-core/actions/runs/53274539761)通过。核心 10,211 项、双浏览器 109 项、Schema 11 份 |
+| Linux x64、Windows x64 | [双平台原生验收](docs/v01-ci.md)通过 |
+| GX10 Linux ARM64、macOS | [GX10 独立实机](docs/v01-operations.md#gx10-arm64-浏览器复验)通过。公共 CI 的 GX10 可选项、macOS 均为 `NOT_RUN` |
+| A07 获准来源 | 9 次采集、36 条记录，通过独立复核及[签名回执验证](docs/v01-ci.md#a07-私有验收与签名回执)。结论仅限本次样本 |
+| A29 稳定性 | Linux x64 本地混合负载持续 7,254.053 秒，共 47 轮、564 页 |
 | npm 发布 | 未发布 |
 
-需求文档描述完整目标；当前命令见 [v0.1 使用说明](docs/v01-operations.md) 及 S4.3 / S4.2 / S4.1 / S4.0 使用说明；JSON 结构上限见 S4.3.1 报告，状态语义见 S4.3.2 报告，输入边界和输出堵塞退出见 S4.3.3 报告；资源收尾和导出取消见 S4.3.4 报告；停止优先级、终态提交和 doctor 行为见 S4.3.5 复查报告；历史失败页面恢复和浏览器采集清理见 S4.3.6 复查报告；资源所有权见 RF2a 至 RF2f 报告；RF2a 错误优先级修正继续保留。正常输出下 Ctrl+C 暂停并保留 run_id，resume 接续事件序号、队列、预算和输出；终态任务不恢复。输出堵塞时收到停止信号则清理后退出 130，需 inspect 确认持久状态。反反爬的本地后端已实现，真实来源效果仍是完整 v0.1 的必需验收内容。package.json 的 private 用于阻止误发布 npm，不改变本仓库 Public 属性。
+需求文档描述完整目标；当前命令见 [v0.1 使用说明](docs/v01-operations.md) 及 S4.3 / S4.2 / S4.1 / S4.0 使用说明；JSON 结构上限见 S4.3.1 报告，状态语义见 S4.3.2 报告，输入边界和输出堵塞退出见 S4.3.3 报告；资源收尾和导出取消见 S4.3.4 报告；停止优先级、终态提交和 doctor 行为见 S4.3.5 复查报告；历史失败页面恢复和浏览器采集清理见 S4.3.6 复查报告；资源所有权见 RF2a 至 RF2f 报告；RF2a 错误优先级修正继续保留。正常输出下 Ctrl+C 暂停并保留 run_id，resume 接续事件序号、队列、预算和输出；终态任务不恢复。输出堵塞时收到停止信号则清理后退出 130，需 inspect 确认持久状态。新候选须独立完成[发布验收](docs/v01-candidate.md)，不能沿用 v0.1 的实测回执或长测结果。package.json 的 private 用于阻止误发布 npm，不改变本仓库 Public 属性。
 
 ## 运行数据与许可证
 
