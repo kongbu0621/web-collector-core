@@ -63,7 +63,9 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   await copyFile(new URL('../tests/rf4-sdk-consumer.mts', import.meta.url), rf4);
   verifySdkConsumer(rf4, join(installed, 'dist', 'index.d.ts'));
   const imported = await exec(process.execPath, ['--input-type=module', '-e', 'import {capabilities} from "web-collector-core"; console.log(JSON.stringify(await capabilities()));'], { cwd: consumer, encoding: 'utf8' });
-  assert.equal(JSON.parse(imported.stdout).backends.impit.available, true);
+  const capabilities = JSON.parse(imported.stdout);
+  assert.equal(capabilities.milestone, 'v0.1');
+  assert.equal(capabilities.backends.impit.available, true);
   const installedSdk = await import(pathToFileURL(join(installed, 'dist', 'index.js')).href);
   const site = ownSite(await fixture());
   const config = join(temporary, 'source.json'), request = join(temporary, 'request.json'), data_dir = join(temporary, 'data');

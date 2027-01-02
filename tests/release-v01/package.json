@@ -1,0 +1,15 @@
+{
+  "name": "v01-consumer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "tsc --strict --noEmitOnError --target ES2023 --module NodeNext --types node --outDir build collect.mts && node check.mjs"
+  },
+  "dependencies": {
+    "web-collector-core": "file:web-collector-core-0.1.0-s54.2.tgz"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,7 +1,7 @@
 # 运行控制、资源所有权与结果提交重构方案
 
 创建日期：2026-12-11；最近修订：2026-12-12（Asia/Shanghai）\
-RF0 至 RF4 验收通过，产品 G12 仍待验证。\
+RF0 至 RF4 验收通过。后续产品 G12 结论见 [v0.1 发布记录](v01-release.md)。\
 实现基线：[PR #1 合并提交 5176513](https://github.com/kongbu0621/web-collector-core/commit/5176513b5a813606da77c14eca0d930b35dc6dd2)，包版本 `0.1.0-s4.3.6`。\
 本文是内部重构方案的权威文档；产品范围仍以 [v0.1 需求](requirements-v0.1.md) 为准，开发顺序见 [实施计划](implementation-plan-v0.1.md)。
 

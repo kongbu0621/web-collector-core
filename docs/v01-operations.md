@@ -1,5 +1,7 @@
 # v0.1 本地安装与复验
 
+使用正式发布的压缩包时，请先看[原包校验和独立项目接入](v01-release.md)。以下源码构建命令在仓库根目录执行。
+
 ## 从干净检出安装
 
 使用 Node 24、npm、Python 3 和适用于本机的原生依赖。以下命令只在当前项目目录安装 npm 包。浏览器安装需要系统解压程序、对应系统库和用户单独指定的缓存。下例在 Linux 上使用 unzip。选择具有足够空间的本地目录，避开源码及公共仓库。可先阅读 [README](../README.md) 和 [依赖清单](evidence/s55-dependencies.json)。
@@ -501,7 +503,7 @@ python3 examples/python-consumer.py --source /absolute/source.json --request /ab
 python3 examples/python-consumer.py --jobs /absolute/jobs.json --data-dir /absolute/data
 ```
 
-升级时保留旧程序、锁文件和对应浏览器目录。先停止写入，备份完整数据根目录，用副本验证 inspect、export 和恢复。旧版已暂停任务仍用原版本完成，不能手改 SQLite 绑定。新的安装和数据目录分开，用 doctor 检查新版本，再开始新任务。卸载时只移除明确属于本项目的程序副本与独占缓存。不要默认删除数据根目录。先使用 prune 或 [cleanup](usage-s4.2.md) 预览，再确认执行。npm 包为私有开发状态，仅本地打包。
+升级时保留旧程序、锁文件和对应浏览器目录。先停止写入，备份完整数据根目录，用副本验证 inspect、export 和恢复。旧版已暂停任务仍用原版本完成，不能手改 SQLite 绑定。新的安装和数据目录分开，用 doctor 检查新版本，再开始新任务。卸载时只移除明确属于本项目的程序副本与独占缓存。不要默认删除数据根目录。先使用 prune 或 [cleanup](usage-s4.2.md) 预览，再确认执行。v0.1 通过 GitHub Release 提供原包，保留 `private: true`，未在 npm 注册表发布。
 
 ## 完整复验
 
