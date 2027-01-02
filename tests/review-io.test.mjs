@@ -69,9 +69,9 @@ for(const stopSignal of ['SIGTERM','SIGINT'])test('CLI '+stopSignal+' ends block
  const child=spawn(process.execPath,[cli,'collect','--source',s,'--request',r,'--data-dir',root],{stdio:['ignore','pipe','pipe']});
  let id,stderr='',timedOut=false;child.stderr.on('data',chunk=>{stderr+=chunk});
  const exited=new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',(code,signal)=>resolve({code,signal}));});
- // run_started can arrive while the writer still needs an exclusive SQLite
- // lock for its first large record. Wait for part of that record on stdout
- // before checking the committed snapshot. Leave the rest of the pipe blocked.
+ // After handing off the record the writer can still hold an exclusive
+ // SQLite lock for page_result. Its log entry follows COMMIT, even while
+ // the CLI is blocked writing the preceding record to stdout.
  let prefix='';
  child.stdout.setEncoding('utf8');
  child.stdout.on('data',chunk=>{
@@ -83,14 +83,31 @@ for(const stopSignal of ['SIGTERM','SIGINT'])test('CLI '+stopSignal+' ends block
  const guard=setTimeout(()=>{timedOut=true;child.kill('SIGKILL')},10000);
  try{
   const until=Date.now()+7000;let ready=false;
-  while(Date.now()<until){if(id){const state=await readRun(id,{data_dir:root});if(state.counts.records>=1&&state.seq>=4){ready=true;break;}}await sleep(20);}
+  while(Date.now()<until){
+   if(id){
+    const log=await readFile(join(root,'runs',id,'events.jsonl'),'utf8');
+    if(log.endsWith('\n')){
+     const last=JSON.parse(log.trimEnd().split('\n').at(-1));
+     if(last.type==='page_result'){
+      assert.equal(last.run_id,id);
+      assert.equal(last.data.page_status,'success');
+      const state=await readRun(id,{data_dir:root});
+      assert.equal(state.seq,last.seq);
+      assert.ok(state.counts.records>=1&&state.seq>=4);
+      ready=true;
+      break;
+     }
+    }
+   }
+   await sleep(20);
+  }
   assert.equal(ready,true,'The fixture must commit a large record before stopping output');
   assert.ok(!prefix.includes(payload),'The fixture must leave the large record partially unread');
   const deadline=setTimeout(()=>{timedOut=true;child.kill('SIGKILL')},2500);let result;
   try{child.kill(stopSignal);result=await exited;}finally{clearTimeout(deadline);}
   child.stdout.destroy();assert.equal(timedOut,false,'Stop signal must interrupt output backpressure');assert.equal(result.code,130,stderr);
   const state=await readRun(id,{data_dir:root});assert.ok(state.counts.records>=1);
-  const report=await exportRun(id,{data_dir:root,format:'json'}),records=JSON.parse(await readFile(join(root,report.path),'utf8'));assert.ok(records.every(x=>x.payload.title===payload&&x.content_hash===hash(x.payload)));
+  const report=await exportRun(id,{data_dir:root,format:'json'}),records=JSON.parse(await readFile(join(root,report.path),'utf8'));assert.equal(records.length,state.counts.records);assert.ok(records.every(x=>x.payload.title===payload&&x.content_hash===hash(x.payload)));
   if(state.resumable){let last;for await(const e of resume(id,{data_dir:root}))last=e;assert.equal(last.data.counts.records,2);assert.equal(last.data.status,'success');}
  }finally{clearTimeout(guard);child.kill('SIGKILL');child.stdout.destroy();await exited;}
 });
